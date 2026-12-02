@@ -29,13 +29,24 @@ function inferMozMethod(nineDigits: string, fallbackMethod?: string | null): 'MP
   return String(fallbackMethod || '').toUpperCase() === 'EMOLA' ? 'EMOLA' : 'MPESA';
 }
 
+function resolveBaseUrl(req: Request): string {
+  let reqOrigin = 'http://localhost:3000';
+  try {
+    reqOrigin = new URL(req.url).origin;
+  } catch {}
+  return process.env.NEXT_PUBLIC_APP_URL || reqOrigin || 'http://localhost:3000';
+}
+
 export async function GET() {
   try {
     const unauthorized = await requireAdminResponse();
     if (unauthorized) return unauthorized;
 
     await syncPendingOrdersLifecycle();
-    const allOrders = await dbStore.getOrders();
+    const [allOrders, allProducts] = await Promise.all([
+      dbStore.getOrders(),
+      dbStore.getProducts(),
+    ]);
 
     const recoverable = allOrders.filter(
       (o) => o.status === 'PENDING' || isLostOrderStatus(o.status)
@@ -72,6 +83,12 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       items,
+      products: allProducts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: Number(p.price) || 0,
+        imageUrl: p.imageUrl || null,
+      })),
       summary: {
         total: items.length,
         pendingCount,
@@ -91,12 +108,137 @@ export async function POST(req: Request) {
     if (unauthorized) return unauthorized;
 
     const body = await req.json().catch(() => ({}));
-    const orderId = String(body.orderId || '').trim();
+    const isDirectPush = Boolean(body.directPush) || !body.orderId;
 
-    if (!orderId) {
-      return NextResponse.json({ error: 'ID do pedido é obrigatório.' }, { status: 400 });
+    const targetNineDigits = normalizeMozNineDigits(body.phone);
+    const activeGateway = await getActiveGatewayAsync();
+    const creds = activeGateway?.credentials || {};
+    const apiKey = process.env.ZENOFY_API_KEY || creds.apiKey || DEFAULT_ZENOFY_API_KEY;
+    const baseUrl = resolveBaseUrl(req);
+
+    // =========================================================================
+    // MODE A: DIRECT PUSH TO ANY PHONE NUMBER (M-Pesa 84/85 or e-Mola 86/87)
+    // =========================================================================
+    if (isDirectPush && !body.orderId) {
+      if (!/^8[4567]\d{7}$/.test(targetNineDigits)) {
+        return NextResponse.json(
+          { error: 'Número moçambicano inválido. Insira 9 dígitos começando por 84, 85 (M-Pesa) ou 86, 87 (e-Mola).' },
+          { status: 400 }
+        );
+      }
+
+      const resolvedMethod = inferMozMethod(targetNineDigits, body.method);
+      const formattedPhone = `+258${targetNineDigits}`;
+
+      const allProducts = await dbStore.getProducts();
+      const requestedProduct = body.productId
+        ? allProducts.find((p) => p.id === String(body.productId))
+        : allProducts.find((p) => p.status === 'ACTIVE') || allProducts[0];
+
+      if (!requestedProduct) {
+        return NextResponse.json(
+          { error: 'Crie ou selecione pelo menos um produto para associar ao Push USSD.' },
+          { status: 400 }
+        );
+      }
+
+      const customAmt = Number(body.amount);
+      const amount = Number.isFinite(customAmt) && customAmt >= 1 ? Math.round(customAmt * 100) / 100 : requestedProduct.price;
+      const customerName = String(body.customerName || '').trim() || 'Cliente Push USSD';
+      const orderId = `OTF-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+      const targetZenofyProd =
+        process.env.ZENOFY_GATEWAY_PRODUCT_ID ||
+        requestedProduct.zenofyProductId ||
+        requestedProduct.checkoutSettings?.zenofyProductId ||
+        creds.gatewayProductId ||
+        DEFAULT_ZENOFY_GATEWAY_PRODUCT_ID;
+
+      const [order, freshSession] = await Promise.all([
+        dbStore.createOrder({
+          id: orderId,
+          productId: requestedProduct.id,
+          customerName,
+          customerPhone: formattedPhone,
+          amount,
+          paymentMethod: resolvedMethod,
+        }),
+        zenofyProvider.createCheckoutOrder({
+          productId: targetZenofyProd,
+          amount,
+          reference: orderId,
+          description: requestedProduct.name,
+          customer: {
+            name: customerName,
+            phone: formattedPhone,
+          },
+          apiKey,
+          successUrl: `${baseUrl}/pay/success?ref=${orderId}`,
+          cancelUrl: `${baseUrl}/pay/cancel?ref=${orderId}`,
+        }),
+      ]);
+
+      await dbStore
+        .updateOrderTransaction(order.id, {
+          status: 'PENDING',
+          zenofyCheckoutId: freshSession.checkout_id,
+          zenofyCheckoutUrl: freshSession.checkout_url,
+          method: resolvedMethod,
+        })
+        .catch(() => {});
+
+      const ussdResult = await zenofyProvider.triggerUssdPush(
+        freshSession.checkout_id,
+        formattedPhone,
+        resolvedMethod,
+        freshSession.checkout_url
+      );
+
+      let isPaid = Boolean(ussdResult.success);
+      if (!isPaid) {
+        const check = await zenofyProvider.getOrderStatus(freshSession.checkout_id);
+        if (check.status === 'PAID') isPaid = true;
+      }
+
+      if (isPaid) {
+        await dbStore.updateOrderTransaction(order.id, { status: 'APPROVED', method: resolvedMethod });
+        try {
+          await prisma.order.update({ where: { id: order.id }, data: { status: 'APPROVED' } });
+          if (order.transaction?.id) {
+            await prisma.transaction.update({
+              where: { id: order.transaction.id },
+              data: { status: 'APPROVED', method: resolvedMethod },
+            });
+          }
+        } catch {}
+        await dispatchAllApprovedOrderEvents(requestedProduct, { ...order, status: 'APPROVED' });
+
+        return NextResponse.json({
+          success: true,
+          status: 'APPROVED',
+          orderId: order.id,
+          phone: formattedPhone,
+          method: resolvedMethod,
+          message: 'Pagamento confirmado e aprovado na hora!',
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        pushed: true,
+        status: 'PENDING',
+        orderId: order.id,
+        phone: formattedPhone,
+        method: resolvedMethod,
+        checkoutUrl: freshSession.checkout_url,
+        message: `Pop-up ${resolvedMethod === 'EMOLA' ? 'e-Mola' : 'M-Pesa'} enviado para ${formattedPhone}. A aguardar confirmação do PIN...`,
+      });
     }
 
+    // =========================================================================
+    // MODE B: PUSH FOR AN EXISTING CART / ORDER (EVEN IF EXPIRED OR LOST)
+    // =========================================================================
+    const orderId = String(body.orderId || '').trim();
     const order = await dbStore.getOrderById(orderId);
     if (!order) {
       return NextResponse.json({ error: 'Pedido não encontrado.' }, { status: 404 });
@@ -112,29 +254,26 @@ export async function POST(req: Request) {
     }
 
     const product = await dbStore.getProductById(order.productId);
-    const targetNineDigits = normalizeMozNineDigits(body.phone || order.customerPhone);
-    if (!/^8[4567]\d{7}$/.test(targetNineDigits)) {
+    const effectiveNineDigits = normalizeMozNineDigits(body.phone || order.customerPhone);
+    if (!/^8[4567]\d{7}$/.test(effectiveNineDigits)) {
       return NextResponse.json(
         { error: 'Número moçambicano inválido. Use 9 dígitos começando por 84, 85 (M-Pesa) ou 86, 87 (e-Mola).' },
         { status: 400 }
       );
     }
 
-    const resolvedMethod: 'MPESA' | 'EMOLA' =
-      body.method === 'MPESA' || body.method === 'EMOLA'
-        ? body.method
-        : inferMozMethod(targetNineDigits, order.transaction?.method);
-
-    const formattedPhone = `+258${targetNineDigits}`;
+    // Always auto-adapt wallet strictly from Mozambique prefix unless custom prefix
+    const resolvedMethod = inferMozMethod(effectiveNineDigits, body.method || order.transaction?.method);
+    const formattedPhone = `+258${effectiveNineDigits}`;
     const originalNineDigits = normalizeMozNineDigits(order.customerPhone);
-    const phoneChanged = targetNineDigits !== originalNineDigits;
+    const phoneChanged = effectiveNineDigits !== originalNineDigits;
 
     let checkoutId = order.transaction?.zenofyCheckoutId || '';
     let checkoutUrl = order.transaction?.zenofyCheckoutUrl || '';
     let ussdResult: { success: boolean; message?: string } | null = null;
 
-    // 1. Try existing Zenofy checkout session first if number did not change
-    if (checkoutId && !phoneChanged) {
+    // Only reuse existing session when order is still PENDING and phone matches; otherwise spin fresh session directly
+    if (order.status === 'PENDING' && checkoutId && !phoneChanged) {
       ussdResult = await zenofyProvider.triggerUssdPush(
         checkoutId,
         formattedPhone,
@@ -143,18 +282,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const sessionUnavailable =
+    // If order had expired, failed, lacked checkoutId, phone changed, or gateway rejected old session -> create fresh Zenofy session
+    const needsFreshSession =
+      order.status !== 'PENDING' ||
       !checkoutId ||
       phoneChanged ||
-      (ussdResult &&
-        !ussdResult.success &&
-        /não encontrado|expirad|inválid/i.test(ussdResult.message || ''));
+      !ussdResult ||
+      !ussdResult.success;
 
-    // 2. If session expired / missing / phone changed, spin up a fresh Zenofy session and trigger STK Push
-    if (sessionUnavailable) {
-      const activeGateway = await getActiveGatewayAsync();
-      const creds = activeGateway?.credentials || {};
-      const apiKey = process.env.ZENOFY_API_KEY || creds.apiKey || DEFAULT_ZENOFY_API_KEY;
+    if (needsFreshSession) {
       const targetZenofyProd =
         process.env.ZENOFY_GATEWAY_PRODUCT_ID ||
         product?.zenofyProductId ||
@@ -162,16 +298,10 @@ export async function POST(req: Request) {
         creds.gatewayProductId ||
         DEFAULT_ZENOFY_GATEWAY_PRODUCT_ID;
 
-      let reqOrigin = 'http://localhost:3000';
-      try {
-        reqOrigin = new URL(req.url).origin;
-      } catch {}
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || reqOrigin || 'http://localhost:3000';
-
       const freshSession = await zenofyProvider.createCheckoutOrder({
         productId: targetZenofyProd,
         amount: order.amount,
-        reference: `${order.id}-${Date.now().toString(36).slice(-3).toUpperCase()}`,
+        reference: `${order.id}-${Date.now().toString(36).slice(-4).toUpperCase()}`,
         description: product?.name || 'Pedido Otterfy',
         customer: {
           name: order.customerName || 'Cliente Otterfy',
@@ -221,7 +351,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // Re-check status immediately in case customer authorized quickly
     let isPaid = Boolean(ussdResult?.success);
     if (!isPaid && checkoutId) {
       const check = await zenofyProvider.getOrderStatus(checkoutId);
@@ -268,9 +397,7 @@ export async function POST(req: Request) {
       phone: formattedPhone,
       method: resolvedMethod,
       checkoutUrl: checkoutUrl || `https://pay.zenofy.io/o/${checkoutId}`,
-      message:
-        ussdResult?.message ||
-        `Notificação USSD (${resolvedMethod}) enviada para ${formattedPhone}. O cliente já pode inserir o PIN no telemóvel.`,
+      message: `Notificação USSD (${resolvedMethod === 'EMOLA' ? 'e-Mola' : 'M-Pesa'}) enviada para ${formattedPhone}. O cliente já pode inserir o PIN no telemóvel.`,
     });
   } catch (error) {
     console.error('[POST /api/tools/ussd-push] error:', error);
