@@ -199,6 +199,28 @@ export default function NotificationStack() {
   }, [rowOpen, items.length]);
 
   const [stackHeight, setStackHeight] = useState<number>(CARD_H + PEEK_VISIBLE * 10);
+  const [panelTop, setPanelTop] = useState<number>(70);
+
+  /* ── Calcula a posição Y exata logo abaixo do header (cobre safe-area + barra dupla no mobile) ── */
+  const computePanelTop = useCallback((): number => {
+    if (typeof window === 'undefined') return 70;
+    const headerEl = widgetRef.current?.closest('header');
+    const isMobile = window.innerWidth < 768;
+    const gap = isMobile ? 10 : 8;
+    if (headerEl) {
+      const rect = headerEl.getBoundingClientRect();
+      if (rect.bottom > 0) {
+        return Math.round(rect.bottom) + gap;
+      }
+    }
+    if (widgetRef.current) {
+      const rect = widgetRef.current.getBoundingClientRect();
+      if (rect.bottom > 0) {
+        return Math.round(rect.bottom) + (isMobile ? 16 : 14);
+      }
+    }
+    return isMobile ? 134 : 70;
+  }, []);
 
   /* ── Dispara animação iOS ao vivo para uma nova venda ── */
   const triggerLiveNotification = useCallback(
@@ -429,20 +451,25 @@ export default function NotificationStack() {
     };
   }, [triggerLiveNotification]);
 
-  /* ── Recalcular altura no redimensionamento (NÃO fecha ao clicar fora — só fecha clicando no sininho!) ── */
+  /* ── Recalcular posição vertical e altura no redimensionamento (NÃO fecha ao clicar fora — só fecha no sininho/botão fechar!) ── */
   useEffect(() => {
-    const resize = () => {
+    const syncLayout = () => {
+      setPanelTop(computePanelTop());
       if (rowOpen) setStackHeight(computeHeight());
     };
-    window.addEventListener('resize', resize);
+    syncLayout();
+    window.addEventListener('resize', syncLayout);
+    window.addEventListener('orientationchange', syncLayout);
     return () => {
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', syncLayout);
+      window.removeEventListener('orientationchange', syncLayout);
     };
-  }, [rowOpen, computeHeight]);
+  }, [rowOpen, computeHeight, computePanelTop]);
 
   useEffect(() => {
+    setPanelTop(computePanelTop());
     setStackHeight(computeHeight());
-  }, [panelOpen, rowOpen, items.length, computeHeight]);
+  }, [panelOpen, panelTop, rowOpen, items.length, computeHeight, computePanelTop]);
 
   return (
     <div ref={widgetRef} className="relative inline-flex flex-col items-end z-50">
@@ -501,35 +528,57 @@ export default function NotificationStack() {
       </button>
 
       {/* ─ NOTIFICAÇÕES EM GLASS FLUTUANTE (ESTILO iOS STACKING AO VIVO) ─ */}
+      {/* Mobile (< md): centralizado na tela e sempre abaixo da barra superior (sininho 100% livre). Desktop (md+): alinhado à direita. */}
       <div
-        className={`fixed top-[58px] sm:top-[64px] right-3 sm:right-6 md:right-8 w-[calc(100vw-24px)] sm:w-[350px] max-w-[350px] transition-all duration-300 ease-out ${
+        className={`fixed left-0 right-0 mx-auto w-[calc(100vw-20px)] max-w-[360px] md:left-auto md:right-8 md:mx-0 md:w-[350px] md:max-w-[350px] transition-all duration-300 ease-out ${
           panelOpen
             ? 'opacity-100 visible scale-100 pointer-events-auto translate-y-0'
             : 'opacity-0 invisible scale-95 pointer-events-none -translate-y-2'
-        } origin-top-right`}
-        style={{ zIndex: 9999 }}
+        } origin-top md:origin-top-right`}
+        style={{ top: `${panelTop}px`, zIndex: 70 }}
       >
         {/* Barra superior flutuante leve */}
-        <div className="flex items-center justify-between px-3 py-1 mb-2">
+        <div className="flex items-center justify-between gap-2 px-3 py-1 mb-2">
           <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 drop-shadow-sm">
             {items.length} {items.length === 1 ? 'venda aprovada' : 'vendas aprovadas'}
           </span>
-          {rowOpen && items.length > 1 && (
+          <div className="flex items-center gap-1.5">
+            {rowOpen && items.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRowOpen(false);
+                }}
+                className={`text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full border backdrop-blur-xl transition-colors cursor-pointer ${
+                  isLight
+                    ? 'bg-white/80 hover:bg-white border-white/80 text-slate-600 hover:text-slate-900 shadow-sm'
+                    : 'bg-white/[0.09] hover:bg-white/[0.16] border-white/15 text-slate-300 hover:text-white'
+                }`}
+              >
+                Mostrar menos
+              </button>
+            )}
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                setPanelOpen(false);
                 setRowOpen(false);
               }}
-              className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full border backdrop-blur-xl transition-colors cursor-pointer ${
+              aria-label="Fechar notificações"
+              title="Fechar notificações"
+              className={`w-6 h-6 rounded-full border backdrop-blur-xl flex items-center justify-center transition-colors cursor-pointer ${
                 isLight
-                  ? 'bg-white/75 hover:bg-white border-white/80 text-slate-600 hover:text-slate-900 shadow-sm'
-                  : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/15 text-slate-300 hover:text-white'
+                  ? 'bg-white/80 hover:bg-white border-white/80 text-slate-600 hover:text-slate-900 shadow-sm'
+                  : 'bg-white/[0.09] hover:bg-white/[0.16] border-white/15 text-slate-300 hover:text-white'
               }`}
             >
-              Mostrar menos
+              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
             </button>
-          )}
+          </div>
         </div>
 
         {/* Estado vazio */}
