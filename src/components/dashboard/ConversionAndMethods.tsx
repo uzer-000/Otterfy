@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useId } from 'react';
 import Image from 'next/image';
-import { ResponsiveContainer, AreaChart, Area } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, Tooltip } from 'recharts';
 
 interface ConversionAndMethodsProps {
   conversionRate?: number;
@@ -34,6 +34,8 @@ export default function ConversionAndMethods({
   const total = emolaAmount + mpesaAmount;
   const emolaPercentage = total > 0 ? Math.round((emolaAmount / total) * 100) : 0;
   const mpesaPercentage = total > 0 ? Math.round((mpesaAmount / total) * 100) : 0;
+  const sparkUid = useId().replace(/:/g, '');
+  const conversionGradId = `conversionGrad-${sparkUid}`;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full max-w-full min-w-0">
@@ -65,22 +67,44 @@ export default function ConversionAndMethods({
         </div>
 
         {/* Mini Sparkline Chart */}
-        <div key={animationKey} className="h-[70px] w-full min-w-0 pt-2 otter-chart-animate">
+        <div key={animationKey} className="h-[74px] w-full min-w-0 pt-2 otter-chart-animate otter-line-chart">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={sparklineData} margin={{ top: 0, right: 0, left: 0, bottom: 0 }}>
+            <AreaChart data={sparklineData} margin={{ top: 6, right: 2, left: 2, bottom: 2 }}>
               <defs>
-                <linearGradient id="conversionGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#7C3AED" stopOpacity={0.4} />
-                  <stop offset="100%" stopColor="#7C3AED" stopOpacity={0.0} />
+                <linearGradient id={conversionGradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.44} />
+                  <stop offset="42%" stopColor="#8B5CF6" stopOpacity={0.18} />
+                  <stop offset="78%" stopColor="#8B5CF6" stopOpacity={0.05} />
+                  <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0} />
                 </linearGradient>
               </defs>
+              <Tooltip
+                cursor={{ stroke: 'rgba(139, 92, 246, 0.4)', strokeWidth: 1.5, strokeDasharray: '3 3' }}
+                allowEscapeViewBox={{ x: false, y: true }}
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const val = Number(payload[0]?.value ?? 0);
+                    return (
+                      <div className="bg-white dark:bg-[#0F0E14] border border-slate-200 dark:border-[#1E1B26] px-2.5 py-1 rounded-lg shadow-lg text-[11px] font-bold text-slate-900 dark:text-[#F8FAFC] font-mono">
+                        {val} {val === 1 ? 'venda' : 'vendas'}
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
               <Area
                 key={`spark-${animationKey}`}
                 type="monotone"
                 dataKey="val"
                 stroke="#8B5CF6"
                 strokeWidth={2.5}
-                fill="url(#conversionGrad)"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill={`url(#${conversionGradId})`}
+                fillOpacity={1}
+                baseValue={0}
+                activeDot={{ r: 4.5, fill: '#8B5CF6', stroke: '#FFFFFF', strokeWidth: 2 }}
                 isAnimationActive={true}
                 animationDuration={620}
                 animationEasing="ease-out"

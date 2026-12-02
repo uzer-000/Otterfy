@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useId } from 'react';
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -66,6 +66,9 @@ export default function ApprovalsVsVolumeLineChart({
 }: ApprovalsVsVolumeLineChartProps) {
   const [showAprovados, setShowAprovados] = useState(true);
   const [showVolume, setShowVolume] = useState(true);
+  const chartUid = useId().replace(/:/g, '');
+  const gradAprovadosId = `vol-aprovados-${chartUid}`;
+  const gradVolumeId = `vol-total-${chartUid}`;
 
   const chartData = data && data.length > 0 ? data : defaultData;
 
@@ -183,9 +186,23 @@ export default function ApprovalsVsVolumeLineChart({
       </div>
 
       {/* Chart Container */}
-      <div key={animationKey} className="h-[210px] sm:h-[250px] md:h-[280px] w-full min-w-0 otter-chart-animate relative">
+      <div key={animationKey} className="h-[210px] sm:h-[250px] md:h-[280px] w-full min-w-0 otter-chart-animate otter-line-chart relative">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
-          <LineChart data={chartData} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
+          <AreaChart data={chartData} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
+            <defs>
+              <linearGradient id={gradAprovadosId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.42} />
+                <stop offset="42%" stopColor="#8B5CF6" stopOpacity={0.18} />
+                <stop offset="78%" stopColor="#8B5CF6" stopOpacity={0.05} />
+                <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0} />
+              </linearGradient>
+              <linearGradient id={gradVolumeId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#6366F1" stopOpacity={0.26} />
+                <stop offset="45%" stopColor="#6366F1" stopOpacity={0.10} />
+                <stop offset="80%" stopColor="#6366F1" stopOpacity={0.03} />
+                <stop offset="100%" stopColor="#6366F1" stopOpacity={0} />
+              </linearGradient>
+            </defs>
             <CartesianGrid
               strokeDasharray="3 3"
               stroke="#64748B"
@@ -220,6 +237,7 @@ export default function ApprovalsVsVolumeLineChart({
               }}
             />
             <Tooltip
+              cursor={{ stroke: 'rgba(139, 92, 246, 0.38)', strokeWidth: 1.5, strokeDasharray: '4 4' }}
               content={({ active, payload, label }) => {
                 if (active && payload && payload.length) {
                   const item = payload[0].payload;
@@ -234,7 +252,7 @@ export default function ApprovalsVsVolumeLineChart({
                       <p className="font-semibold text-slate-900 dark:text-[#F8FAFC] pb-1 border-b border-slate-200 dark:border-[#1E1B26]">
                         {titleLabel}
                       </p>
-                      {payload.map((entry: any, idx: number) => (
+                      {payload.map((entry, idx) => (
                         <div key={idx} className="flex items-center justify-between gap-4">
                           <span className="flex items-center gap-1.5 text-slate-600 dark:text-[#94A3B8]">
                             <span
@@ -255,7 +273,7 @@ export default function ApprovalsVsVolumeLineChart({
               }}
             />
             {showAprovados && (
-              <Line
+              <Area
                 key={`aprovados-vol-${animationKey}`}
                 type="monotone"
                 name="Carrinhos Aprovados"
@@ -264,15 +282,19 @@ export default function ApprovalsVsVolumeLineChart({
                 strokeWidth={2.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                dot={(props: any) => {
+                fill={`url(#${gradAprovadosId})`}
+                fillOpacity={1}
+                baseValue={0}
+                dot={(props: { cx?: number; cy?: number; index?: number; key?: React.Key | null }) => {
                   const { cx, cy, index, key } = props;
+                  const dotKey = key ?? index ?? 0;
                   if (typeof cx !== 'number' || typeof cy !== 'number' || isNaN(cx) || isNaN(cy)) {
-                    return <React.Fragment key={key} />;
+                    return <React.Fragment key={dotKey} />;
                   }
                   // Pontinho destacado no pico da onda
                   if (peakAprovados.val > 0 && index === peakAprovados.idx) {
                     return (
-                      <g key={key} className="pointer-events-none">
+                      <g key={dotKey} className="pointer-events-none">
                         <circle cx={cx} cy={cy} r={10} fill="#8B5CF6" fillOpacity={0.16} />
                         <circle cx={cx} cy={cy} r={7} fill="#8B5CF6" fillOpacity={0.32} />
                         <circle cx={cx} cy={cy} r={4.5} fill="#8B5CF6" stroke="#FFFFFF" strokeWidth={2.5} />
@@ -280,16 +302,16 @@ export default function ApprovalsVsVolumeLineChart({
                       </g>
                     );
                   }
-                  return <React.Fragment key={key} />;
+                  return <React.Fragment key={dotKey} />;
                 }}
                 isAnimationActive={true}
                 animationDuration={620}
                 animationEasing="ease-out"
-                activeDot={{ r: 5, fill: '#8B5CF6', stroke: '#FFFFFF', strokeWidth: 2 }}
+                activeDot={{ r: 5.5, fill: '#8B5CF6', stroke: '#FFFFFF', strokeWidth: 2.5 }}
               />
             )}
             {showVolume && (
-              <Line
+              <Area
                 key={`total-vol-${animationKey}`}
                 type="monotone"
                 name="Total de Carrinhos"
@@ -300,15 +322,19 @@ export default function ApprovalsVsVolumeLineChart({
                 strokeOpacity={0.85}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                dot={(props: any) => {
+                fill={`url(#${gradVolumeId})`}
+                fillOpacity={1}
+                baseValue={0}
+                dot={(props: { cx?: number; cy?: number; index?: number; key?: React.Key | null }) => {
                   const { cx, cy, index, key } = props;
+                  const dotKey = key ?? index ?? 0;
                   if (typeof cx !== 'number' || typeof cy !== 'number' || isNaN(cx) || isNaN(cy)) {
-                    return <React.Fragment key={key} />;
+                    return <React.Fragment key={dotKey} />;
                   }
                   // Pontinho destacado no pico da onda
                   if (peakVolume.val > 0 && index === peakVolume.idx) {
                     return (
-                      <g key={key} className="pointer-events-none">
+                      <g key={dotKey} className="pointer-events-none">
                         <circle cx={cx} cy={cy} r={9} fill="#6366F1" fillOpacity={0.16} />
                         <circle cx={cx} cy={cy} r={6.5} fill="#6366F1" fillOpacity={0.32} />
                         <circle cx={cx} cy={cy} r={4} fill="#6366F1" stroke="#FFFFFF" strokeWidth={2} />
@@ -316,15 +342,15 @@ export default function ApprovalsVsVolumeLineChart({
                       </g>
                     );
                   }
-                  return <React.Fragment key={key} />;
+                  return <React.Fragment key={dotKey} />;
                 }}
                 isAnimationActive={true}
                 animationDuration={680}
                 animationEasing="ease-out"
-                activeDot={{ r: 4.5, fill: '#6366F1', stroke: '#FFFFFF', strokeWidth: 2 }}
+                activeDot={{ r: 5, fill: '#6366F1', stroke: '#FFFFFF', strokeWidth: 2 }}
               />
             )}
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
 
         {/* Informative empty state overlay when period has 0 MT in sales and volume */}

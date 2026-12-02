@@ -992,6 +992,51 @@ body {
   animation: otter-chart-swap 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Hover & Soft Glow nas curvas e áreas com fade dos gráficos de linha */
+.otter-line-chart .recharts-area-area {
+  transition: opacity 0.25s ease;
+}
+
+.otter-line-chart:hover .recharts-area-area {
+  opacity: 1;
+}
+
+.otter-line-chart .recharts-area-curve {
+  transition: filter 0.25s ease, stroke-width 0.2s ease;
+}
+
+.otter-line-chart .recharts-area-curve[stroke="#8B5CF6"] {
+  filter: drop-shadow(0 3px 8px rgba(139, 92, 246, 0.38));
+}
+
+.otter-line-chart:hover .recharts-area-curve[stroke="#8B5CF6"] {
+  filter: drop-shadow(0 3px 12px rgba(139, 92, 246, 0.58));
+}
+
+.otter-line-chart .recharts-area-curve[stroke="#10B981"] {
+  filter: drop-shadow(0 3px 8px rgba(16, 185, 129, 0.34));
+}
+
+.otter-line-chart:hover .recharts-area-curve[stroke="#10B981"] {
+  filter: drop-shadow(0 3px 12px rgba(16, 185, 129, 0.54));
+}
+
+.otter-line-chart .recharts-area-curve[stroke="#6366F1"] {
+  filter: drop-shadow(0 2px 6px rgba(99, 102, 241, 0.28));
+}
+
+.otter-line-chart:hover .recharts-area-curve[stroke="#6366F1"] {
+  filter: drop-shadow(0 2px 10px rgba(99, 102, 241, 0.45));
+}
+
+[data-theme="light"] .otter-line-chart .recharts-area-curve[stroke="#8B5CF6"] {
+  filter: drop-shadow(0 2px 6px rgba(124, 58, 237, 0.24));
+}
+
+[data-theme="light"] .otter-line-chart .recharts-area-curve[stroke="#10B981"] {
+  filter: drop-shadow(0 2px 6px rgba(16, 185, 129, 0.22));
+}
+
 /* ==========================================================================
    OTTERFY WIDGET CARD GRADIENT (Ambient Fade Grading)
    Gradiente suave e gradual no topo de cada widget da Otterfy (inspirado no print).

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useId } from 'react';
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -61,6 +61,9 @@ export default function HourlyCartsLineChart({
 }: HourlyCartsLineChartProps) {
   const [showIniciados, setShowIniciados] = useState(true);
   const [showAprovados, setShowAprovados] = useState(true);
+  const chartUid = useId().replace(/:/g, '');
+  const gradIniciadosId = `hourly-iniciados-${chartUid}`;
+  const gradAprovadosId = `hourly-aprovados-${chartUid}`;
 
   // Calendar & Date Selection State (Calibrated for Mozambique Africa/Maputo, CAT = UTC+2)
   const now = useMemo(() => getMozambiqueDate(), []);
@@ -74,21 +77,17 @@ export default function HourlyCartsLineChart({
   const [monthActivity, setMonthActivity] = useState<Record<number, { total: number; approved: number }>>({});
 
   // Active dataset & metadata
-  const [activeData, setActiveData] = useState<HourlyDataPoint[]>(data);
+  const [customDateData, setCustomDateData] = useState<HourlyDataPoint[] | null>(null);
   const [customBadge, setCustomBadge] = useState<string | null>(null);
   const [customSubtitle, setCustomSubtitle] = useState<string | null>(null);
   const [isLoadingDate, setIsLoadingDate] = useState(false);
-  const [localAnimKey, setLocalAnimKey] = useState<string>(animationKey);
+  const [customAnimKey, setCustomAnimKey] = useState<string | null>(null);
 
   const calendarRef = useRef<HTMLDivElement>(null);
 
-  // Synchronize when data prop changes from outside (e.g. real-time today sync)
-  useEffect(() => {
-    if (selectedDate === todayStr) {
-      setActiveData(data);
-      setLocalAnimKey(`prop-${animationKey}`);
-    }
-  }, [data, selectedDate, todayStr, animationKey]);
+  const isCustomDate = selectedDate !== todayStr && customDateData !== null;
+  const activeData = isCustomDate ? customDateData : data;
+  const localAnimKey = isCustomDate && customAnimKey ? customAnimKey : `prop-${animationKey}`;
 
   // Close calendar popover on click outside
   useEffect(() => {
@@ -129,13 +128,13 @@ export default function HourlyCartsLineChart({
       const res = await fetch(`/api/analytics/hourly?date=${dateStr}`);
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
-        setActiveData(json.data);
+        setCustomDateData(json.data);
         setSelectedDate(dateStr);
         setCustomBadge(json.badgeLabel);
         setCustomSubtitle(
           `Movimento hora a hora durante as 24 horas de ${json.shortDateText} (00:00 – 23:59): Carrinhos Iniciados vs. Vendas Aprovadas`
         );
-        setLocalAnimKey(`date-${dateStr}-${Date.now()}`);
+        setCustomAnimKey(`date-${dateStr}-${Date.now()}`);
         if (json.monthActivity) {
           setMonthActivity(json.monthActivity);
         }
@@ -508,9 +507,23 @@ export default function HourlyCartsLineChart({
       </div>
 
       {/* Long Chart Container */}
-      <div key={localAnimKey} className="h-[230px] sm:h-[260px] md:h-[300px] w-full min-w-0 otter-chart-animate">
+      <div key={localAnimKey} className="h-[230px] sm:h-[260px] md:h-[300px] w-full min-w-0 otter-chart-animate otter-line-chart">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={activeData} margin={{ top: 20, right: 12, left: 0, bottom: 4 }}>
+          <AreaChart data={activeData} margin={{ top: 20, right: 12, left: 0, bottom: 4 }}>
+            <defs>
+              <linearGradient id={gradIniciadosId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.42} />
+                <stop offset="42%" stopColor="#8B5CF6" stopOpacity={0.18} />
+                <stop offset="78%" stopColor="#8B5CF6" stopOpacity={0.05} />
+                <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0} />
+              </linearGradient>
+              <linearGradient id={gradAprovadosId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10B981" stopOpacity={0.38} />
+                <stop offset="42%" stopColor="#10B981" stopOpacity={0.16} />
+                <stop offset="78%" stopColor="#10B981" stopOpacity={0.04} />
+                <stop offset="100%" stopColor="#10B981" stopOpacity={0} />
+              </linearGradient>
+            </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#64748B" strokeOpacity={0.15} vertical={false} />
             <XAxis
               dataKey="hour"
@@ -532,6 +545,7 @@ export default function HourlyCartsLineChart({
               allowDataOverflow={false}
             />
             <Tooltip
+              cursor={{ stroke: 'rgba(139, 92, 246, 0.38)', strokeWidth: 1.5, strokeDasharray: '4 4' }}
               content={({ active, payload, label }) => {
                 if (active && payload && payload.length) {
                   const item = payload[0]?.payload as HourlyDataPoint;
@@ -570,7 +584,7 @@ export default function HourlyCartsLineChart({
             />
 
             {showIniciados && (
-              <Line
+              <Area
                 key={`iniciados-${localAnimKey}`}
                 type="monotone"
                 name="Carrinhos Iniciados"
@@ -579,15 +593,19 @@ export default function HourlyCartsLineChart({
                 strokeWidth={2.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                dot={(props: any) => {
+                fill={`url(#${gradIniciadosId})`}
+                fillOpacity={1}
+                baseValue={0}
+                dot={(props: { cx?: number; cy?: number; index?: number; key?: React.Key | null }) => {
                   const { cx, cy, index, key } = props;
+                  const dotKey = key ?? index ?? 0;
                   if (typeof cx !== 'number' || typeof cy !== 'number' || isNaN(cx) || isNaN(cy)) {
-                    return <React.Fragment key={key} />;
+                    return <React.Fragment key={dotKey} />;
                   }
                   // Pontinho destacado no pico da onda
                   if (peakIniciados.val > 0 && index === peakIniciados.idx) {
                     return (
-                      <g key={key} className="pointer-events-none">
+                      <g key={dotKey} className="pointer-events-none">
                         <circle cx={cx} cy={cy} r={10} fill="#8B5CF6" fillOpacity={0.16} />
                         <circle cx={cx} cy={cy} r={7} fill="#8B5CF6" fillOpacity={0.32} />
                         <circle cx={cx} cy={cy} r={4.5} fill="#8B5CF6" stroke="#FFFFFF" strokeWidth={2.5} />
@@ -595,17 +613,17 @@ export default function HourlyCartsLineChart({
                       </g>
                     );
                   }
-                  return <React.Fragment key={key} />;
+                  return <React.Fragment key={dotKey} />;
                 }}
                 isAnimationActive={true}
                 animationDuration={620}
                 animationEasing="ease-out"
-                activeDot={{ r: 5, fill: '#8B5CF6', stroke: 'var(--bg-surface, #FFFFFF)', strokeWidth: 2 }}
+                activeDot={{ r: 5.5, fill: '#8B5CF6', stroke: '#FFFFFF', strokeWidth: 2.5 }}
               />
             )}
 
             {showAprovados && (
-              <Line
+              <Area
                 key={`aprovados-${localAnimKey}`}
                 type="monotone"
                 name="Vendas Aprovadas"
@@ -614,15 +632,19 @@ export default function HourlyCartsLineChart({
                 strokeWidth={2.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                dot={(props: any) => {
+                fill={`url(#${gradAprovadosId})`}
+                fillOpacity={1}
+                baseValue={0}
+                dot={(props: { cx?: number; cy?: number; index?: number; key?: React.Key | null }) => {
                   const { cx, cy, index, key } = props;
+                  const dotKey = key ?? index ?? 0;
                   if (typeof cx !== 'number' || typeof cy !== 'number' || isNaN(cx) || isNaN(cy)) {
-                    return <React.Fragment key={key} />;
+                    return <React.Fragment key={dotKey} />;
                   }
                   // Pontinho destacado no pico da onda
                   if (peakAprovados.val > 0 && index === peakAprovados.idx) {
                     return (
-                      <g key={key} className="pointer-events-none">
+                      <g key={dotKey} className="pointer-events-none">
                         <circle cx={cx} cy={cy} r={10} fill="#10B981" fillOpacity={0.16} />
                         <circle cx={cx} cy={cy} r={7} fill="#10B981" fillOpacity={0.32} />
                         <circle cx={cx} cy={cy} r={4.5} fill="#10B981" stroke="#FFFFFF" strokeWidth={2.5} />
@@ -630,15 +652,15 @@ export default function HourlyCartsLineChart({
                       </g>
                     );
                   }
-                  return <React.Fragment key={key} />;
+                  return <React.Fragment key={dotKey} />;
                 }}
                 isAnimationActive={true}
                 animationDuration={680}
                 animationEasing="ease-out"
-                activeDot={{ r: 5.5, fill: '#10B981', stroke: 'var(--bg-surface, #FFFFFF)', strokeWidth: 2 }}
+                activeDot={{ r: 5.5, fill: '#10B981', stroke: '#FFFFFF', strokeWidth: 2.5 }}
               />
             )}
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
 
