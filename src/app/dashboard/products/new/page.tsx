@@ -62,8 +62,8 @@ export default function NewProductWizardPage() {
   ]);
 
   // Ofertas extra no checkout (order bump) & Ofertas pós-compra (upsell / downsell)
-  const [existingProducts, setExistingProducts] = useState<Array<{ id: string; name: string; price: number; currency?: string }>>([]);
-  const [extraOffers, setExtraOffers] = useState<Array<{ id: string; productId: string; title: string; price: string }>>([]);
+  const [existingProducts, setExistingProducts] = useState<Array<{ id: string; name: string; price: number; currency?: string; imageUrl?: string | null }>>([]);
+  const [extraOffers, setExtraOffers] = useState<Array<{ id: string; productId: string; title: string; price: string; imageUrl?: string | null }>>([]);
   const [upsellUrl, setUpsellUrl] = useState('');
   const [downsellUrl, setDownsellUrl] = useState('');
 
@@ -236,6 +236,7 @@ export default function NewProductWizardPage() {
             productId: offer.productId || undefined,
             title: resolvedTitle,
             price: resolvedPrice,
+            imageUrl: chosen?.imageUrl || offer.imageUrl || undefined,
           };
         })
         .filter((o) => o.title && o.price > 0);
@@ -262,6 +263,7 @@ export default function NewProductWizardPage() {
                   title: firstOffer.title,
                   price: firstOffer.price,
                   productId: firstOffer.productId,
+                  imageUrl: firstOffer.imageUrl,
                 }
               : {
                   enabled: false,
@@ -1012,6 +1014,7 @@ export default function NewProductWizardPage() {
                             productId: pid,
                             title: chosen ? chosen.name : updated[idx].title,
                             price: updated[idx].price || (chosen ? String(chosen.price) : ''),
+                            imageUrl: chosen ? chosen.imageUrl || null : updated[idx].imageUrl,
                           };
                           setExtraOffers(updated);
                         }}

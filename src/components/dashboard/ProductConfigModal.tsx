@@ -28,6 +28,7 @@ export interface ProductConfigData {
       price: number;
       description?: string;
       productId?: string;
+      imageUrl?: string | null;
     };
     extraOffers?: Array<{
       id?: string;
@@ -35,6 +36,7 @@ export interface ProductConfigData {
       title: string;
       price: number;
       description?: string;
+      imageUrl?: string | null;
     }>;
     postPurchase?: {
       upsellUrl?: string;
@@ -94,7 +96,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
   const [activeItem, setActiveItem] = useState<ModalSubview>(initialSubview);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [allProducts, setAllProducts] = useState<Array<{ id: string; name: string; price: number; currency?: string }>>([]);
+  const [allProducts, setAllProducts] = useState<Array<{ id: string; name: string; price: number; currency?: string; imageUrl?: string | null }>>([]);
 
   useEffect(() => {
     if (initialSubview !== undefined) {
@@ -134,7 +136,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
   const [orderBumpPrice, setOrderBumpPrice] = useState('');
   const [orderBumpDesc, setOrderBumpDesc] = useState('');
   const [extraOffers, setExtraOffers] = useState<
-    Array<{ id: string; productId?: string; title: string; price: string; description?: string }>
+    Array<{ id: string; productId?: string; title: string; price: string; description?: string; imageUrl?: string | null }>
   >([]);
 
   // Post-Purchase Upsell & Downsell
@@ -190,6 +192,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
             title: o.title || '',
             price: o.price !== undefined ? String(o.price) : '',
             description: o.description || '',
+            imageUrl: o.imageUrl || null,
           }))
         );
       } else if (product.checkoutSettings?.orderBump?.enabled && product.checkoutSettings?.orderBump?.title) {
@@ -200,6 +203,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
             title: product.checkoutSettings.orderBump.title,
             price: String(product.checkoutSettings.orderBump.price || ''),
             description: product.checkoutSettings.orderBump.description || '',
+            imageUrl: product.checkoutSettings.orderBump.imageUrl || null,
           },
         ]);
       } else {
@@ -262,6 +266,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
             title: resolvedTitle,
             price: resolvedPrice,
             description: offer.description?.trim() || undefined,
+            imageUrl: chosenProd?.imageUrl || offer.imageUrl || undefined,
           };
         })
         .filter((o) => o.title && o.price > 0);
@@ -295,6 +300,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
                 price: firstOffer.price,
                 description: firstOffer.description,
                 productId: firstOffer.productId,
+                imageUrl: firstOffer.imageUrl,
               }
             : {
                 enabled: bumpActive,
@@ -915,6 +921,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
                                 productId: pid,
                                 title: chosen ? chosen.name : updated[idx].title,
                                 price: updated[idx].price || (chosen ? String(chosen.price) : ''),
+                                imageUrl: chosen ? chosen.imageUrl || null : updated[idx].imageUrl,
                               };
                               setExtraOffers(updated);
                             }}

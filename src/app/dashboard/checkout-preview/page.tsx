@@ -5,6 +5,7 @@ import Link from 'next/link';
 import CheckoutForm from '@/components/checkout/CheckoutForm';
 import CheckoutUrgencyTimer from '@/components/checkout/CheckoutUrgencyTimer';
 import { formatMZN } from '@/lib/utils';
+import { enrichCheckoutSettingsWithBumpImages } from '@/lib/orderBumpImages';
 
 export default function CheckoutPreviewPage() {
   const [deviceMode, setDeviceMode] = useState<'desktop' | 'mobile'>('desktop');
@@ -205,7 +206,10 @@ export default function CheckoutPreviewPage() {
                 productName={activeProduct.name}
                 price={activeProduct.price}
                 productImageUrl={activeProduct.imageUrl}
-                checkoutSettings={activeProduct.checkoutSettings}
+                checkoutSettings={enrichCheckoutSettingsWithBumpImages(
+                  activeProduct.checkoutSettings,
+                  products
+                )}
               />
             </Suspense>
 

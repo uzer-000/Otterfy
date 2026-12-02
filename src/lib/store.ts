@@ -42,6 +42,7 @@ export interface ProductItem {
       price: number;
       description?: string;
       productId?: string;
+      imageUrl?: string | null;
     };
     extraOffers?: Array<{
       id?: string;
@@ -49,6 +50,7 @@ export interface ProductItem {
       title: string;
       price: number;
       description?: string;
+      imageUrl?: string | null;
     }>;
     postPurchase?: {
       upsellUrl?: string;

@@ -47,6 +47,7 @@ const updateProductSchema = z.object({
       price: z.number(),
       description: z.string().optional(),
       productId: z.string().optional(),
+      imageUrl: z.string().nullable().optional(),
     }).passthrough().optional(),
     extraOffers: z.array(z.object({
       id: z.string().optional(),
@@ -54,6 +55,7 @@ const updateProductSchema = z.object({
       title: z.string(),
       price: z.number(),
       description: z.string().optional(),
+      imageUrl: z.string().nullable().optional(),
     }).passthrough()).optional(),
     postPurchase: z.object({
       upsellUrl: z.string().optional(),

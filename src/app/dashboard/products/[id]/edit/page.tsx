@@ -42,8 +42,8 @@ function EditProductContent({ params }: PageProps) {
     imageUrl: '',
     contentUrl: '',
   });
-  const [existingProducts, setExistingProducts] = useState<Array<{ id: string; name: string; price: number; currency?: string }>>([]);
-  const [extraOffers, setExtraOffers] = useState<Array<{ id: string; productId: string; title: string; price: string }>>([]);
+  const [existingProducts, setExistingProducts] = useState<Array<{ id: string; name: string; price: number; currency?: string; imageUrl?: string | null }>>([]);
+  const [extraOffers, setExtraOffers] = useState<Array<{ id: string; productId: string; title: string; price: string; imageUrl?: string | null }>>([]);
   const [upsellUrl, setUpsellUrl] = useState('');
   const [downsellUrl, setDownsellUrl] = useState('');
 
@@ -83,6 +83,7 @@ function EditProductContent({ params }: PageProps) {
                 productId: o.productId || '',
                 title: o.title || '',
                 price: o.price !== undefined ? String(o.price) : '',
+                imageUrl: o.imageUrl || null,
               }))
             );
           } else if (data.checkoutSettings?.orderBump?.enabled && data.checkoutSettings?.orderBump?.title) {
@@ -92,6 +93,7 @@ function EditProductContent({ params }: PageProps) {
                 productId: data.checkoutSettings.orderBump.productId || '',
                 title: data.checkoutSettings.orderBump.title,
                 price: String(data.checkoutSettings.orderBump.price || ''),
+                imageUrl: data.checkoutSettings.orderBump.imageUrl || null,
               },
             ]);
           } else {
@@ -133,6 +135,7 @@ function EditProductContent({ params }: PageProps) {
           productId: o.productId || '',
           title: o.title || '',
           price: o.price !== undefined ? String(o.price) : '',
+          imageUrl: o.imageUrl || null,
         }))
       );
     } else {
@@ -171,6 +174,7 @@ function EditProductContent({ params }: PageProps) {
             productId: offer.productId || undefined,
             title: resolvedTitle,
             price: resolvedPrice,
+            imageUrl: chosen?.imageUrl || offer.imageUrl || undefined,
           };
         })
         .filter((o) => o.title && o.price > 0);
@@ -192,6 +196,7 @@ function EditProductContent({ params }: PageProps) {
                 title: firstOffer.title,
                 price: firstOffer.price,
                 productId: firstOffer.productId,
+                imageUrl: firstOffer.imageUrl,
               }
             : {
                 enabled: false,
@@ -891,6 +896,7 @@ function EditProductContent({ params }: PageProps) {
                                   productId: pid,
                                   title: chosen ? chosen.name : updated[idx].title,
                                   price: updated[idx].price || (chosen ? String(chosen.price) : ''),
+                                  imageUrl: chosen ? chosen.imageUrl || null : updated[idx].imageUrl,
                                 };
                                 setExtraOffers(updated);
                               }}

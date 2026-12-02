@@ -28,6 +28,7 @@ interface Props {
       price: number;
       description?: string;
       productId?: string;
+      imageUrl?: string | null;
     };
     extraOffers?: Array<{
       id?: string;
@@ -35,6 +36,7 @@ interface Props {
       title: string;
       price: number;
       description?: string;
+      imageUrl?: string | null;
     }>;
     customCheckout?: {
       enabled?: boolean;
@@ -132,6 +134,7 @@ export default function CheckoutForm({
     title: string;
     price: number;
     description?: string;
+    imageUrl?: string | null;
   }> =
     configuredExtraOffers.length > 0
       ? configuredExtraOffers.map((o, idx) => ({
@@ -139,6 +142,7 @@ export default function CheckoutForm({
           title: o.title.trim(),
           price: Number(o.price) || 0,
           description: o.description?.trim(),
+          imageUrl: o.imageUrl || null,
         }))
       : checkoutSettings?.orderBump?.enabled === true &&
         checkoutSettings?.orderBump?.title?.trim() &&
@@ -149,12 +153,14 @@ export default function CheckoutForm({
             title: checkoutSettings.orderBump.title.trim(),
             price: Number(checkoutSettings.orderBump.price) || 0,
             description: checkoutSettings.orderBump.description?.trim(),
+            imageUrl: checkoutSettings.orderBump.imageUrl || null,
           },
         ]
       : [];
 
   const isOrderBumpAvailable = availableBumpOffers.length > 0;
   const [selectedBumpKeys, setSelectedBumpKeys] = useState<string[]>([]);
+  const [failedBumpImages, setFailedBumpImages] = useState<Record<string, boolean>>({});
 
   const toggleBumpOffer = (key: string) => {
     setSelectedBumpKeys((prev) =>
@@ -715,8 +721,34 @@ export default function CheckoutForm({
                     className="p-3.5 flex items-center justify-between gap-3 cursor-pointer select-none"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-12 h-12 rounded-xl bg-emerald-100/90 border border-emerald-200 overflow-hidden shrink-0 flex items-center justify-center text-[#059669] shadow-sm text-lg">
-                        🎁
+                      <div className="w-12 h-12 rounded-xl bg-white border border-emerald-200 overflow-hidden shrink-0 flex items-center justify-center text-[#059669] shadow-sm">
+                        {offer.imageUrl && !failedBumpImages[offer.key] ? (
+                          <img
+                            src={offer.imageUrl}
+                            alt={`Imagem do produto: ${offer.title}`}
+                            onError={() =>
+                              setFailedBumpImages((prev) => ({ ...prev, [offer.key]: true }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-emerald-50 text-[#059669]">
+                            <svg
+                              aria-hidden="true"
+                              className="w-5 h-5"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                              strokeWidth={1.8}
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"
+                              />
+                            </svg>
+                          </div>
+                        )}
                       </div>
 
                       <div className="min-w-0">

@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import dbStore from '@/lib/store';
+import { enrichCheckoutSettingsWithBumpImages } from '@/lib/orderBumpImages';
 import CheckoutForm from '@/components/checkout/CheckoutForm';
 import CheckoutUrgencyTimer from '@/components/checkout/CheckoutUrgencyTimer';
 import { CheckoutTrackingScripts } from '@/components/checkout/CheckoutTrackingScripts';
@@ -65,6 +66,16 @@ export default async function CheckoutPage({ params }: PageProps) {
       </div>
     );
   }
+
+  const hasBumpSettings =
+    Boolean(product.checkoutSettings?.extraOffers?.length) ||
+    Boolean(product.checkoutSettings?.orderBump?.enabled);
+
+  const catalogProducts = hasBumpSettings ? await dbStore.getProducts() : [];
+  const enrichedCheckoutSettings = enrichCheckoutSettingsWithBumpImages(
+    product.checkoutSettings,
+    catalogProducts
+  );
 
   const metaPixelId = /^\d{5,32}$/.test(product.tracking?.metaPixelId || '') ? product.tracking!.metaPixelId : undefined;
   const utmifyPixelId = /^[A-Za-z0-9_-]{3,80}$/.test(product.tracking?.utmifyPixelId || '') ? product.tracking!.utmifyPixelId : undefined;
@@ -134,11 +145,11 @@ export default async function CheckoutPage({ params }: PageProps) {
               price={product.price}
               productImageUrl={product.imageUrl}
               checkoutSettings={{
-                coupons: product.checkoutSettings?.coupons,
-                orderBump: product.checkoutSettings?.orderBump,
-                extraOffers: product.checkoutSettings?.extraOffers,
-                customCheckout: product.checkoutSettings?.customCheckout,
-                whatsappSupport: product.checkoutSettings?.whatsappSupport,
+                coupons: enrichedCheckoutSettings?.coupons,
+                orderBump: enrichedCheckoutSettings?.orderBump,
+                extraOffers: enrichedCheckoutSettings?.extraOffers,
+                customCheckout: enrichedCheckoutSettings?.customCheckout,
+                whatsappSupport: enrichedCheckoutSettings?.whatsappSupport,
               }}
             />
           </Suspense>
