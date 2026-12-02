@@ -35,8 +35,7 @@ declare global {
 }
 
 const STORAGE_KEY = 'notif_stack_v1';
-const CLEARED_AT_KEY = 'notif_stack_cleared_at_v1';
-const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // 14 dias
+const LEGACY_CLEARED_AT_KEY = 'notif_stack_cleared_at_v1';
 const MAX_ITEMS = 100;
 const CARD_H = 64; // altura compacta original
 const GAP = 8;
@@ -52,11 +51,13 @@ function timeAgo(ts: number): string {
 
 function loadFromStorage(): NotifItem[] {
   try {
+    try {
+      localStorage.removeItem(LEGACY_CLEARED_AT_KEY);
+    } catch {}
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     if (!Array.isArray(raw)) return [];
-    const now = Date.now();
     const fresh: NotifItem[] = raw
-      .filter((n: any) => n && typeof n.ts === 'number' && now - n.ts < MAX_AGE_MS && !String(n.id || '').startsWith('seed-'))
+      .filter((n: any) => n && typeof n.ts === 'number' && !String(n.id || '').startsWith('seed-'))
       .slice(0, MAX_ITEMS)
       .map((n: any) => ({
         ...n,
@@ -148,20 +149,16 @@ export default function NotificationStack() {
           const json = await res.json();
           const list = Array.isArray(json.data) ? json.data : [];
           const now = Date.now();
-          const clearedAt = Number(localStorage.getItem(CLEARED_AT_KEY) || '0') || 0;
-
-          const mapped: NotifItem[] = list
-            .map((s: any) => ({
-              id: s.id,
-              title: SALE_NOTIFICATION_TITLE,
-              message: formatSaleNotificationMessage(s.amount),
-              amount: Number(s.amount) || 0,
-              customerName: s.customerName || 'Cliente',
-              method: s.transaction?.method || 'M-Pesa',
-              icon: '/logo.png',
-              ts: s.createdAt ? new Date(s.createdAt).getTime() : now,
-            }))
-            .filter((n: NotifItem) => now - n.ts < MAX_AGE_MS && n.ts > clearedAt);
+          const mapped: NotifItem[] = list.map((s: any) => ({
+            id: s.id,
+            title: SALE_NOTIFICATION_TITLE,
+            message: formatSaleNotificationMessage(s.amount),
+            amount: Number(s.amount) || 0,
+            customerName: s.customerName || 'Cliente',
+            method: s.transaction?.method || 'M-Pesa',
+            icon: '/logo.png',
+            ts: s.createdAt ? new Date(s.createdAt).getTime() : now,
+          }));
 
           mapped.sort((a, b) => b.ts - a.ts);
           const fresh = mapped.slice(0, MAX_ITEMS);
@@ -202,11 +199,7 @@ export default function NotificationStack() {
         });
       },
       clear() {
-        setItems([]);
-        saveToStorage([]);
-        try {
-          localStorage.setItem(CLEARED_AT_KEY, String(Date.now()));
-        } catch {}
+        // Histórico permanente (até 100 vendas): limpeza manual desativada
       },
       open() {
         setPanelOpen(true);
@@ -299,15 +292,6 @@ export default function NotificationStack() {
           <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 drop-shadow-sm">
             {items.length} {items.length === 1 ? 'venda aprovada' : 'vendas aprovadas'}
           </span>
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={() => window.NotifStack?.clear()}
-              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer px-2 py-0.5 rounded-lg hover:bg-white/10 dark:hover:bg-white/10"
-            >
-              Limpar tudo
-            </button>
-          )}
         </div>
 
         {/* Estado vazio */}

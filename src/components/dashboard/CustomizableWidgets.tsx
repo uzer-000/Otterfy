@@ -199,7 +199,7 @@ export default function CustomizableWidgets({
 }: CustomizableWidgetsProps) {
   const [blocks, setBlocks] = useState<DashboardBlock[]>(DEFAULT_BLOCKS);
   const [kpis, setKpis] = useState<KpiItem[]>(DEFAULT_KPIS);
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodKey>('week');
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodKey>('today');
   const todayMozStr = useMemo(() => getMozambiqueDateString(), []);
   const [referenceDateStr, setReferenceDateStr] = useState<string>(() => getMozambiqueDateString());
   const [ordersList, setOrdersList] = useState<ClientOrder[]>(initialOrders);
