@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { formatMZN, formatSaleNotificationMessage, SALE_NOTIFICATION_TITLE } from '@/lib/utils';
+import { formatSaleNotificationMessage, SALE_NOTIFICATION_TITLE } from '@/lib/utils';
 
 export interface NotifItem {
-  id?: string;
+  id: string;
   title: string;
   message: string;
   amount?: number;
@@ -26,6 +26,7 @@ declare global {
         method?: string;
         icon?: string;
         ts?: number;
+        openPanel?: boolean;
       }) => void;
       clear: () => void;
       open: () => void;
@@ -40,13 +41,38 @@ const MAX_ITEMS = 100;
 const CARD_H = 64; // altura compacta original
 const GAP = 8;
 const PEEK_VISIBLE = 3; // profundidade na visualização empilhada
+const EXPANDED_TOP_PAD = 4;
 
 function timeAgo(ts: number): string {
-  const s = Math.floor((Date.now() - ts) / 1000);
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (s < 60) return 'agora';
   if (s < 3600) return `${Math.floor(s / 60)}min`;
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
+}
+
+function makeFallbackId(ts: number, idx?: number): string {
+  return `live-${ts}-${idx ?? Math.random().toString(36).slice(2, 7)}`;
+}
+
+function mapServerOrderToNotif(s: any, fallbackNow: number): NotifItem {
+  const createdMs = s.createdAt ? new Date(s.createdAt).getTime() : NaN;
+  const updatedMs = s.updatedAt ? new Date(s.updatedAt).getTime() : NaN;
+  const effectiveTs = Number.isFinite(updatedMs)
+    ? updatedMs
+    : Number.isFinite(createdMs)
+    ? createdMs
+    : fallbackNow;
+  return {
+    id: String(s.id || makeFallbackId(effectiveTs)),
+    title: SALE_NOTIFICATION_TITLE,
+    message: formatSaleNotificationMessage(s.amount),
+    amount: Number(s.amount) || 0,
+    customerName: s.customerName || 'Cliente',
+    method: s.transaction?.method || 'M-Pesa',
+    icon: '/logo.png',
+    ts: effectiveTs,
+  };
 }
 
 function loadFromStorage(): NotifItem[] {
@@ -56,20 +82,30 @@ function loadFromStorage(): NotifItem[] {
     } catch {}
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     if (!Array.isArray(raw)) return [];
-    const fresh: NotifItem[] = raw
-      .filter((n: any) => n && typeof n.ts === 'number' && !String(n.id || '').startsWith('seed-'))
-      .slice(0, MAX_ITEMS)
-      .map((n: any) => ({
+    const seen = new Set<string>();
+    const fresh: NotifItem[] = [];
+    raw.forEach((n: any, idx: number) => {
+      if (!n || typeof n.ts !== 'number' || String(n.id || '').startsWith('seed-')) return;
+      const id = String(n.id || makeFallbackId(n.ts, idx));
+      if (seen.has(id)) return;
+      seen.add(id);
+      fresh.push({
         ...n,
+        id,
         title: SALE_NOTIFICATION_TITLE,
-        message: n.amount !== undefined ? formatSaleNotificationMessage(n.amount) : n.message || formatSaleNotificationMessage(0),
+        message:
+          n.amount !== undefined
+            ? formatSaleNotificationMessage(n.amount)
+            : n.message || formatSaleNotificationMessage(0),
         icon: n.icon || '/logo.png',
         ts: n.ts,
-      }));
-    if (fresh.length !== raw.length) {
-      saveToStorage(fresh);
+      });
+    });
+    const sliced = fresh.slice(0, MAX_ITEMS);
+    if (sliced.length !== raw.length) {
+      saveToStorage(sliced);
     }
-    return fresh;
+    return sliced;
   } catch {
     return [];
   }
@@ -86,9 +122,41 @@ export default function NotificationStack() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [rowOpen, setRowOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [enteringIds, setEnteringIds] = useState<Record<string, number>>({});
+  const [bellPulseCount, setBellPulseCount] = useState(0);
+  const [bellPulsing, setBellPulsing] = useState(false);
+  const [, setTimeTick] = useState(0);
 
   const widgetRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  const rowOpenRef = useRef(false);
+  const initializedRef = useRef(false);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+  const pingedIdsRef = useRef<Set<string>>(new Set());
+  const recentLocalPushesRef = useRef<Map<string, NotifItem>>(new Map());
+  const enterTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const bellTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    rowOpenRef.current = rowOpen;
+  }, [rowOpen]);
+
+  /* ── Limpeza de timers ao desmontar ── */
+  useEffect(() => {
+    const enterTimers = enterTimersRef.current;
+    return () => {
+      enterTimers.forEach((timer) => clearTimeout(timer));
+      enterTimers.clear();
+      if (bellTimerRef.current) clearTimeout(bellTimerRef.current);
+    };
+  }, []);
+
+  /* ── Atualiza "agora / Xmin" em tempo real enquanto o painel está aberto ── */
+  useEffect(() => {
+    if (!panelOpen) return;
+    const id = setInterval(() => setTimeTick((t) => t + 1), 30000);
+    return () => clearInterval(id);
+  }, [panelOpen]);
 
   /* ── Sincronização de tema (Dark / Light) ── */
   useEffect(() => {
@@ -119,7 +187,7 @@ export default function NotificationStack() {
   /* ── Cálculo de altura da lista aberta a partir da viewport ── */
   const computeHeight = useCallback((): number => {
     if (rowOpen) {
-      const fullH = items.length * (CARD_H + GAP);
+      const fullH = items.length * (CARD_H + GAP) + EXPANDED_TOP_PAD;
       if (stackRef.current) {
         const top = stackRef.current.getBoundingClientRect().top;
         const available = window.innerHeight - top - 24;
@@ -132,71 +200,217 @@ export default function NotificationStack() {
 
   const [stackHeight, setStackHeight] = useState<number>(CARD_H + PEEK_VISIBLE * 10);
 
-  /* ── Carregamento e sincronização de vendas aprovadas ── */
+  /* ── Dispara animação iOS ao vivo para uma nova venda ── */
+  const triggerLiveNotification = useCallback(
+    (entry: NotifItem, openPanel = true) => {
+      if (pingedIdsRef.current.has(entry.id)) {
+        return;
+      }
+
+      pingedIdsRef.current.add(entry.id);
+      knownIdsRef.current.add(entry.id);
+      recentLocalPushesRef.current.set(entry.id, entry);
+
+      // Remove referência local temporária depois de 30s (quando a BD já sincronizou)
+      setTimeout(() => {
+        recentLocalPushesRef.current.delete(entry.id);
+      }, 30000);
+
+      setItems((prev) => {
+        const withoutDup = prev.filter((it) => it.id !== entry.id);
+        const next = [entry, ...withoutDup].slice(0, MAX_ITEMS);
+        saveToStorage(next);
+        return next;
+      });
+
+      // Marca card recém-chegado para executar a animação iOS de entrada
+      const animStamp = Date.now();
+      setEnteringIds((prev) => ({ ...prev, [entry.id]: animStamp }));
+
+      const existingTimer = enterTimersRef.current.get(entry.id);
+      if (existingTimer) clearTimeout(existingTimer);
+      const timer = setTimeout(() => {
+        setEnteringIds((prev) => {
+          if (!(entry.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[entry.id];
+          return next;
+        });
+        enterTimersRef.current.delete(entry.id);
+      }, 950);
+      enterTimersRef.current.set(entry.id, timer);
+
+      // Pulso/badalada sutil no sino
+      setBellPulseCount((c) => c + 1);
+      setBellPulsing(true);
+      if (bellTimerRef.current) clearTimeout(bellTimerRef.current);
+      bellTimerRef.current = setTimeout(() => {
+        setBellPulsing(false);
+      }, 900);
+
+      // Abre automaticamente o stack em row se estiver fechado (mantém rowOpen se já estiver aberto!)
+      if (openPanel) {
+        setPanelOpen(true);
+      }
+
+      // Se a lista completa estiver expandida e rolada para baixo, sobe suavemente para mostrar o novo ping
+      if (rowOpenRef.current && stackRef.current && stackRef.current.scrollTop > 0) {
+        try {
+          stackRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch {
+          stackRef.current.scrollTop = 0;
+        }
+      }
+    },
+    []
+  );
+
+  /* ── Reconciliação de lista vinda da API sem quebrar animações ao vivo ── */
+  const syncServerList = useCallback(
+    (rawList: any[], isInitialLoad: boolean) => {
+      const now = Date.now();
+      const serverMapped: NotifItem[] = rawList
+        .filter((s: any) => s && (!s.status || s.status === 'APPROVED'))
+        .map((s: any) => mapServerOrderToNotif(s, now));
+
+      serverMapped.sort((a, b) => b.ts - a.ts);
+
+      // Se já foi inicializado, detecta vendas aprovadas inéditas que ainda não pingaram
+      const staggeredIds = new Set<string>();
+      if (!isInitialLoad && initializedRef.current) {
+        const unseen = serverMapped
+          .filter((item) => !knownIdsRef.current.has(item.id) && !pingedIdsRef.current.has(item.id))
+          .sort((a, b) => a.ts - b.ts); // mais antiga -> mais recente para empilhar na ordem real
+
+        if (unseen.length > 0) {
+          unseen.forEach((item, idx) => {
+            const liveItem: NotifItem = {
+              ...item,
+              ts: Math.max(item.ts, Date.now() + idx),
+            };
+            if (idx === 0) {
+              triggerLiveNotification(liveItem, true);
+            } else {
+              staggeredIds.add(item.id);
+              setTimeout(() => triggerLiveNotification(liveItem, true), idx * 260);
+            }
+          });
+        }
+      }
+
+      serverMapped.forEach((item) => knownIdsRef.current.add(item.id));
+      if (isInitialLoad) {
+        initializedRef.current = true;
+      }
+
+      setItems((prev) => {
+        const serverById = new Map<string, NotifItem>();
+        serverMapped.forEach((item) => {
+          if (!staggeredIds.has(item.id)) {
+            serverById.set(item.id, item);
+          }
+        });
+
+        // Preserva notificações recém-empurradas ao vivo (ex: WebPush ou teste manual) enquanto ainda não vieram no fetch
+        const pendingLive: NotifItem[] = [];
+        recentLocalPushesRef.current.forEach((localItem, id) => {
+          if (!serverById.has(id)) {
+            pendingLive.push(localItem);
+          }
+        });
+
+        // Preserva também eventuais itens locais ainda em animação
+        const mergedMap = new Map<string, NotifItem>();
+        pendingLive.forEach((it) => mergedMap.set(it.id, it));
+        serverById.forEach((it) => {
+          // Mantém o timestamp local se acabou de pingar para evitar salto visual de tempo
+          const prevMatch = prev.find((p) => p.id === it.id);
+          if (prevMatch && pingedIdsRef.current.has(it.id)) {
+            mergedMap.set(it.id, {
+              ...it,
+              ts: Math.max(it.ts, prevMatch.ts),
+            });
+          } else {
+            mergedMap.set(it.id, it);
+          }
+        });
+
+        const merged = Array.from(mergedMap.values())
+          .sort((a, b) => b.ts - a.ts)
+          .slice(0, MAX_ITEMS);
+
+        saveToStorage(merged);
+        return merged;
+      });
+    },
+    [triggerLiveNotification]
+  );
+
+  /* ── Carregamento inicial e sincronização via orders_updated ── */
   useEffect(() => {
-    async function loadApprovedSales() {
+    let cancelled = false;
+
+    async function fetchApprovedSales(isInitialLoad: boolean) {
       try {
-        const stored = loadFromStorage();
-        if (stored.length > 0) {
-          setItems(stored);
+        if (isInitialLoad) {
+          const stored = loadFromStorage();
+          if (stored.length > 0 && !cancelled) {
+            stored.forEach((it) => knownIdsRef.current.add(it.id));
+            setItems((prev) => (prev.length > 0 ? prev : stored));
+          }
         }
 
         const res = await fetch('/api/payments?status=APPROVED&limit=100', {
           signal: AbortSignal.timeout(6000),
           cache: 'no-store',
         });
-        if (res.ok) {
+        if (res.ok && !cancelled) {
           const json = await res.json();
           const list = Array.isArray(json.data) ? json.data : [];
-          const now = Date.now();
-          const mapped: NotifItem[] = list.map((s: any) => ({
-            id: s.id,
-            title: SALE_NOTIFICATION_TITLE,
-            message: formatSaleNotificationMessage(s.amount),
-            amount: Number(s.amount) || 0,
-            customerName: s.customerName || 'Cliente',
-            method: s.transaction?.method || 'M-Pesa',
-            icon: '/logo.png',
-            ts: s.createdAt ? new Date(s.createdAt).getTime() : now,
-          }));
-
-          mapped.sort((a, b) => b.ts - a.ts);
-          const fresh = mapped.slice(0, MAX_ITEMS);
-          setItems(fresh);
-          saveToStorage(fresh);
+          syncServerList(list, isInitialLoad);
+        } else if (isInitialLoad) {
+          initializedRef.current = true;
         }
       } catch {
-        // Ignora falhas temporárias de rede
+        if (isInitialLoad) {
+          initializedRef.current = true;
+        }
       }
     }
 
-    void loadApprovedSales();
-    window.addEventListener('orders_updated', loadApprovedSales);
-    return () => {
-      window.removeEventListener('orders_updated', loadApprovedSales);
+    const handleOrdersUpdated = (e: Event) => {
+      const customEvt = e as CustomEvent;
+      if (Array.isArray(customEvt.detail?.data)) {
+        syncServerList(customEvt.detail.data, false);
+      } else {
+        void fetchApprovedSales(false);
+      }
     };
-  }, []);
+
+    void fetchApprovedSales(true);
+    window.addEventListener('orders_updated', handleOrdersUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('orders_updated', handleOrdersUpdated);
+    };
+  }, [syncServerList]);
 
   /* ── API pública window.NotifStack ── */
   useEffect(() => {
     window.NotifStack = {
       push(n) {
-        setItems((prev) => {
-          if (n.id && prev.some((it) => it.id === n.id)) return prev;
-          const entry: NotifItem = {
-            id: n.id,
-            title: n.title || SALE_NOTIFICATION_TITLE,
-            message: n.message || formatSaleNotificationMessage(n.amount),
-            amount: n.amount,
-            customerName: n.customerName,
-            method: n.method,
-            icon: n.icon || '/logo.png',
-            ts: typeof n.ts === 'number' ? n.ts : Date.now(),
-          };
-          const next = [entry, ...prev].slice(0, MAX_ITEMS);
-          saveToStorage(next);
-          return next;
-        });
+        const ts = typeof n.ts === 'number' && Number.isFinite(n.ts) ? n.ts : Date.now();
+        const entry: NotifItem = {
+          id: String(n.id || makeFallbackId(ts)),
+          title: n.title || SALE_NOTIFICATION_TITLE,
+          message: n.message || formatSaleNotificationMessage(n.amount),
+          amount: n.amount,
+          customerName: n.customerName,
+          method: n.method,
+          icon: n.icon || '/logo.png',
+          ts,
+        };
+        triggerLiveNotification(entry, n.openPanel !== false);
       },
       clear() {
         // Histórico permanente (até 100 vendas): limpeza manual desativada
@@ -213,52 +427,57 @@ export default function NotificationStack() {
     return () => {
       delete window.NotifStack;
     };
-  }, []);
+  }, [triggerLiveNotification]);
 
-  /* ── Fechar ao clicar fora e recalcular no redimensionamento ── */
+  /* ── Recalcular altura no redimensionamento (NÃO fecha ao clicar fora — só fecha clicando no sininho!) ── */
   useEffect(() => {
-    const outside = (e: MouseEvent) => {
-      if (widgetRef.current && !widgetRef.current.contains(e.target as Node)) {
-        setPanelOpen(false);
-        setRowOpen(false);
-      }
-    };
     const resize = () => {
       if (rowOpen) setStackHeight(computeHeight());
     };
-    document.addEventListener('mousedown', outside);
     window.addEventListener('resize', resize);
     return () => {
-      document.removeEventListener('mousedown', outside);
       window.removeEventListener('resize', resize);
     };
   }, [rowOpen, computeHeight]);
 
   useEffect(() => {
     setStackHeight(computeHeight());
-  }, [rowOpen, items.length, computeHeight]);
+  }, [panelOpen, rowOpen, items.length, computeHeight]);
 
   return (
     <div ref={widgetRef} className="relative inline-flex flex-col items-end z-50">
-      {/* ─ SINO ULTRA GLASS (Mantém tamanho original compacto w-9 h-9 da barra) ─ */}
+      {/* ─ SINO ULTRA GLASS (Toggle abrir/fechar notificações) ─ */}
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          setPanelOpen((prev) => !prev);
-          setRowOpen(false);
+          setPanelOpen((prev) => {
+            const next = !prev;
+            if (!next) setRowOpen(false);
+            return next;
+          });
         }}
         aria-label="Notificações"
+        aria-expanded={panelOpen}
         className={`relative w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer backdrop-blur-xl group ${
-          isLight
+          panelOpen
+            ? isLight
+              ? 'bg-violet-50/90 border-violet-300/80 text-violet-700 shadow-[inset_0_1px_1px_rgba(255,255,255,0.95),0_2px_10px_rgba(124,58,237,0.14)]'
+              : 'bg-violet-500/20 border-violet-400/40 text-violet-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_18px_rgba(124,58,237,0.28)]'
+            : isLight
             ? 'bg-white/70 hover:bg-white/90 border-white/80 text-slate-700 hover:text-slate-900 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_2px_8px_rgba(0,0,0,0.04)]'
             : 'bg-white/[0.08] hover:bg-white/[0.14] border-white/15 text-[#94A3B8] hover:text-[#F8FAFC] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_16px_rgba(0,0,0,0.3)]'
         }`}
-        title="Notificações de vendas aprovadas"
+        title={panelOpen ? 'Fechar notificações' : 'Notificações de vendas aprovadas'}
       >
         <svg
+          key={bellPulseCount}
           className={`w-4 h-4 transition-colors ${
-            isLight ? 'text-slate-600 group-hover:text-violet-600' : 'text-violet-400 group-hover:text-violet-300'
+            bellPulsing ? 'otter-bell-ring ' : ''
+          }${
+            isLight
+              ? 'text-slate-600 group-hover:text-violet-600'
+              : 'text-violet-400 group-hover:text-violet-300'
           }`}
           fill="none"
           viewBox="0 0 24 24"
@@ -273,14 +492,17 @@ export default function NotificationStack() {
         </svg>
         {items.length > 0 && (
           <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-emerald-500/30 leading-none">
-            {items.length > 99 ? '99+' : items.length}
+            {bellPulsing && (
+              <span className="absolute inset-0 rounded-full bg-emerald-400 animate-ping opacity-75 pointer-events-none" />
+            )}
+            <span className="relative">{items.length > 99 ? '99+' : items.length}</span>
           </span>
         )}
       </button>
 
-      {/* ─ NOTIFICAÇÕES EM GLASS FLUTUANTE (SEM FUNDO/PAINEL RETANGULAR ATRÁS) ─ */}
+      {/* ─ NOTIFICAÇÕES EM GLASS FLUTUANTE (ESTILO iOS STACKING AO VIVO) ─ */}
       <div
-        className={`fixed top-[58px] sm:top-[64px] right-3 sm:right-6 md:right-8 w-[calc(100vw-24px)] sm:w-[350px] max-w-[350px] transition-all duration-300 ${
+        className={`fixed top-[58px] sm:top-[64px] right-3 sm:right-6 md:right-8 w-[calc(100vw-24px)] sm:w-[350px] max-w-[350px] transition-all duration-300 ease-out ${
           panelOpen
             ? 'opacity-100 visible scale-100 pointer-events-auto translate-y-0'
             : 'opacity-0 invisible scale-95 pointer-events-none -translate-y-2'
@@ -292,6 +514,22 @@ export default function NotificationStack() {
           <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 drop-shadow-sm">
             {items.length} {items.length === 1 ? 'venda aprovada' : 'vendas aprovadas'}
           </span>
+          {rowOpen && items.length > 1 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRowOpen(false);
+              }}
+              className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full border backdrop-blur-xl transition-colors cursor-pointer ${
+                isLight
+                  ? 'bg-white/75 hover:bg-white border-white/80 text-slate-600 hover:text-slate-900 shadow-sm'
+                  : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/15 text-slate-300 hover:text-white'
+              }`}
+            >
+              Mostrar menos
+            </button>
+          )}
         </div>
 
         {/* Estado vazio */}
@@ -306,7 +544,7 @@ export default function NotificationStack() {
             Sem notificações recentes
           </div>
         ) : (
-          /* Container da pilha: 10px de folga nas laterais para a sombra em glass nunca ser cortada */
+          /* Container da pilha: overflow-visible em row para o drop-in iOS e sombras nunca cortarem */
           <div
             ref={stackRef}
             onClick={(e) => {
@@ -315,13 +553,13 @@ export default function NotificationStack() {
             }}
             style={{
               height: `${stackHeight}px`,
-              transition: 'height 0.35s cubic-bezier(0.2, 0.8, 0.3, 1)',
+              transition: 'height 0.38s cubic-bezier(0.22, 1, 0.36, 1)',
               scrollbarWidth: 'none',
             }}
             className={`relative transition-[height] ${
               rowOpen
                 ? 'overflow-y-auto overflow-x-hidden cursor-default pr-0.5'
-                : 'cursor-pointer overflow-hidden'
+                : 'cursor-pointer overflow-visible'
             } [&::-webkit-scrollbar]:hidden`}
           >
             {items.map((n, i) => {
@@ -329,9 +567,10 @@ export default function NotificationStack() {
               let tx: string;
               let op: number;
               const isBehind = !rowOpen && i > 0;
+              const isEntering = Boolean(enteringIds[n.id]);
 
               if (rowOpen) {
-                tx = `translateY(${i * (CARD_H + GAP)}px) scale(1)`;
+                tx = `translateY(${EXPANDED_TOP_PAD + i * (CARD_H + GAP)}px) scale(1)`;
                 op = 1;
               } else if (i < PEEK_VISIBLE) {
                 tx = `translateY(${i * 10}px) scale(${1 - i * 0.045})`;
@@ -343,64 +582,80 @@ export default function NotificationStack() {
 
               return (
                 <div
-                  key={`${n.ts}-${n.id || i}`}
+                  key={n.id}
                   style={{
                     transform: tx,
                     opacity: op,
                     zIndex: zIdx,
                     height: `${CARD_H}px`,
                     pointerEvents: !rowOpen && i >= PEEK_VISIBLE ? 'none' : 'auto',
-                    transition: 'transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease',
+                    transition:
+                      'transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease',
                   }}
-                  className={`absolute inset-x-2.5 top-0 rounded-2xl px-3 py-2.5 flex items-center gap-3 backdrop-blur-2xl saturate-[190%] border ${
-                    isLight
-                      ? 'bg-white/75 border-white/80 text-slate-900 shadow-[0_8px_24px_-4px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]'
-                      : 'bg-white/[0.09] border-white/20 text-[#F8FAFC] shadow-[0_8px_25px_-4px_rgba(0,0,0,0.38),inset_0_1px_1px_rgba(255,255,255,0.25)]'
-                  }`}
+                  className="absolute inset-x-2.5 top-0"
                 >
-                  {/* Conteúdo com opacidade 0 nos cards de trás na fileira para evitar texto fantasma */}
+                  {/* Superfície interna do card: executa animação de queda/ping iOS sem conflitar com o transform do stack */}
                   <div
-                    className={`w-full h-full flex items-center gap-3 transition-opacity duration-200 ${
-                      isBehind ? 'opacity-0' : 'opacity-100'
+                    className={`w-full h-full rounded-2xl px-3 py-2.5 flex items-center gap-3 backdrop-blur-2xl saturate-[190%] border transition-shadow duration-500 ${
+                      isEntering
+                        ? rowOpen
+                          ? 'otter-ios-notif-enter-expanded '
+                          : 'otter-ios-notif-enter '
+                        : ''
+                    }${
+                      isLight
+                        ? isEntering
+                          ? 'bg-white/85 border-emerald-400/60 text-slate-900 shadow-[0_10px_28px_-4px_rgba(16,185,129,0.24),inset_0_1px_1px_rgba(255,255,255,0.95)]'
+                          : 'bg-white/75 border-white/80 text-slate-900 shadow-[0_8px_24px_-4px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]'
+                        : isEntering
+                        ? 'bg-white/[0.13] border-emerald-400/50 text-[#F8FAFC] shadow-[0_10px_30px_-4px_rgba(16,185,129,0.3),inset_0_1px_1px_rgba(255,255,255,0.3)]'
+                        : 'bg-white/[0.09] border-white/20 text-[#F8FAFC] shadow-[0_8px_25px_-4px_rgba(0,0,0,0.38),inset_0_1px_1px_rgba(255,255,255,0.25)]'
                     }`}
                   >
-                    {/* Logo Otterfy Oficial */}
+                    {/* Conteúdo com opacidade 0 nos cards de trás na fileira para evitar texto fantasma */}
                     <div
-                      className={`w-[36px] h-[36px] rounded-xl flex items-center justify-center shrink-0 p-1 shadow-sm backdrop-blur-md ${
-                        isLight
-                          ? 'bg-violet-50/80 border border-violet-200/60'
-                          : 'bg-violet-950/40 border border-violet-400/25'
+                      className={`w-full h-full flex items-center gap-3 transition-opacity duration-200 ${
+                        isBehind ? 'opacity-0' : 'opacity-100'
                       }`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/logo.png"
-                        alt="Otterfy"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-
-                    {/* Dados da notificação */}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-[12.5px] font-bold truncate ${
-                            isLight ? 'text-slate-900' : 'text-[#F8FAFC]'
-                          }`}
-                        >
-                          {n.title}
-                        </span>
-                        <span className="text-[10px] font-semibold shrink-0 text-slate-400">
-                          {timeAgo(n.ts)}
-                        </span>
-                      </div>
-                      <p
-                        className={`text-[11px] font-medium mt-0.5 ${
-                          rowOpen ? 'whitespace-normal' : 'truncate'
-                        } ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+                      {/* Logo Otterfy Oficial */}
+                      <div
+                        className={`w-[36px] h-[36px] rounded-xl flex items-center justify-center shrink-0 p-1 shadow-sm backdrop-blur-md ${
+                          isLight
+                            ? 'bg-violet-50/80 border border-violet-200/60'
+                            : 'bg-violet-950/40 border border-violet-400/25'
+                        }`}
                       >
-                        {n.message}
-                      </p>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src="/logo.png"
+                          alt="Otterfy"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+
+                      {/* Dados da notificação */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[12.5px] font-bold truncate ${
+                              isLight ? 'text-slate-900' : 'text-[#F8FAFC]'
+                            }`}
+                          >
+                            {n.title}
+                          </span>
+                          <span className="text-[10px] font-semibold shrink-0 text-slate-400">
+                            {timeAgo(n.ts)}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-[11px] font-medium mt-0.5 ${
+                            rowOpen ? 'whitespace-normal' : 'truncate'
+                          } ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+                        >
+                          {n.message}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </div>

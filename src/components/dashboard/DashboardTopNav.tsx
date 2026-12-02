@@ -183,7 +183,7 @@ export default function DashboardTopNav() {
       return;
     }
     try {
-      const reg = await navigator.serviceWorker.register('/sw.js?v=2.2');
+      const reg = await navigator.serviceWorker.register('/sw.js?v=2.3');
       try {
         await reg.update();
       } catch {}
@@ -308,6 +308,7 @@ export default function DashboardTopNav() {
   };
 
   const initialLoadedRef = useRef(false);
+  const seenOrderIdsRef = useRef<Set<string>>(new Set());
 
   const isFetchingRef = useRef(false);
   const lastSummarySignatureRef = useRef<string | null>(null);
@@ -319,6 +320,31 @@ export default function DashboardTopNav() {
 
     let timeoutId: NodeJS.Timeout | null = null;
     let isCancelled = false;
+
+    const getOrderEffectiveTs = (order: any) => {
+      const updatedMs = order?.updatedAt ? new Date(order.updatedAt).getTime() : NaN;
+      const createdMs = order?.createdAt ? new Date(order.createdAt).getTime() : NaN;
+      if (Number.isFinite(updatedMs)) return updatedMs;
+      if (Number.isFinite(createdMs)) return createdMs;
+      return Date.now();
+    };
+
+    const pushOrderToStack = (order: any, liveNow = false) => {
+      const saleMsg = formatSaleNotificationMessage(order.amount);
+      const orderTs = liveNow ? Date.now() : getOrderEffectiveTs(order);
+      if (window.NotifStack) {
+        window.NotifStack.push({
+          id: order.id,
+          title: SALE_NOTIFICATION_TITLE,
+          message: saleMsg,
+          amount: Number(order.amount) || 0,
+          customerName: order.customerName || 'Cliente',
+          method: order.transaction?.method || 'M-Pesa',
+          icon: '/logo.png',
+          ts: orderTs,
+        });
+      }
+    };
 
     async function checkOrdersAndAlert() {
       if (isCancelled || isFetchingRef.current) return;
@@ -336,7 +362,7 @@ export default function DashboardTopNav() {
         if (!res.ok) return;
 
         const json = await res.json();
-        const list = json.data || [];
+        const list = Array.isArray(json.data) ? json.data : [];
 
         setApprovedOrders((prev) => {
           if (prev.length === list.length && prev[0]?.id === list[0]?.id) {
@@ -356,101 +382,117 @@ export default function DashboardTopNav() {
 
         setTotalRevenue((prev) => (prev !== sum ? sum : prev));
 
+        let summaryChanged = false;
         if (json.summary) {
           const s = json.summary;
           const sig = `${s.totalApprovedCount ?? 0}|${s.totalApprovedRevenue ?? 0}|${s.pendingCount ?? 0}|${s.pendingAmount ?? 0}|${s.expiredCount ?? 0}|${s.expiredAmount ?? 0}|${s.refundedCount ?? 0}|${s.todaySalesCount ?? 0}|${s.weekSalesCount ?? 0}`;
           const prevSig = lastSummarySignatureRef.current;
           lastSummarySignatureRef.current = sig;
-          if (prevSig !== null && prevSig !== sig && typeof window !== 'undefined') {
-            setTimeout(() => {
-              window.dispatchEvent(new CustomEvent('orders_updated', { detail: json }));
-            }, 0);
+          if (prevSig !== null && prevSig !== sig) {
+            summaryChanged = true;
           }
         }
 
-        // Track already notified IDs in localStorage
-        const storedNotified = JSON.parse(localStorage.getItem('otterfy_notified_orders') || '[]');
-        const notifiedSet = new Set<string>(storedNotified);
+        // Track already notified IDs in localStorage (para evitar push nativo duplicado entre abas)
+        let storedNotified: string[] = [];
+        try {
+          storedNotified = JSON.parse(localStorage.getItem('otterfy_notified_orders') || '[]');
+        } catch {}
+        const notifiedSet = new Set<string>(Array.isArray(storedNotified) ? storedNotified : []);
+
+        let hasLiveApprovedOrders = false;
 
         // On initial mount / first load, check if there are recent sales from the last 15 minutes not yet alerted
         if (!initialLoadedRef.current) {
           initialLoadedRef.current = true;
           const nowMs = Date.now();
-          const recentFreshOrders = list.filter((o: any) => {
-            if (notifiedSet.has(o.id)) return false;
-            const orderTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
-            return nowMs - orderTime < 15 * 60 * 1000;
-          });
+          const recentFreshOrders = list
+            .filter((o: any) => {
+              if (notifiedSet.has(o.id)) return false;
+              const orderTime = getOrderEffectiveTs(o);
+              return nowMs - orderTime < 15 * 60 * 1000;
+            })
+            .sort((a: any, b: any) => getOrderEffectiveTs(a) - getOrderEffectiveTs(b));
 
-          // Mark all orders as seen in localStorage
-          list.forEach((o: any) => notifiedSet.add(o.id));
-          localStorage.setItem('otterfy_notified_orders', JSON.stringify(Array.from(notifiedSet)));
+          // Mark all existing orders as seen in this tab & in localStorage
+          list.forEach((o: any) => {
+            if (o?.id) {
+              seenOrderIdsRef.current.add(o.id);
+              notifiedSet.add(o.id);
+            }
+          });
+          try {
+            localStorage.setItem('otterfy_notified_orders', JSON.stringify(Array.from(notifiedSet)));
+          } catch {}
 
           if (recentFreshOrders.length > 0) {
-            recentFreshOrders.forEach((order: any) => {
-              if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-                try { navigator.vibrate([200, 100, 300]); } catch {}
-              }
-              const saleMsg = formatSaleNotificationMessage(order.amount);
-              if (window.NotifStack) {
-                window.NotifStack.push({
-                  id: order.id,
-                  title: SALE_NOTIFICATION_TITLE,
-                  message: saleMsg,
-                  amount: Number(order.amount) || 0,
-                  customerName: order.customerName || 'Cliente',
-                  method: order.transaction?.method || 'M-Pesa',
-                  icon: '/logo.png',
-                });
-              }
-              sendSystemPushNotification(SALE_NOTIFICATION_TITLE, saleMsg, `sale-${order.id}`);
+            recentFreshOrders.forEach((order: any, idx: number) => {
+              const runAlert = () => {
+                if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+                  try { navigator.vibrate([200, 100, 300]); } catch {}
+                }
+                const saleMsg = formatSaleNotificationMessage(order.amount);
+                pushOrderToStack(order);
+                sendSystemPushNotification(SALE_NOTIFICATION_TITLE, saleMsg, `sale-${order.id}`);
+              };
+              if (idx === 0) runAlert();
+              else setTimeout(runAlert, idx * 260);
             });
           }
         } else {
-          // Check for brand new approved orders
-          const newOrders = list.filter((o: any) => !notifiedSet.has(o.id));
+          // Check for brand new approved orders unseen by this tab (funciona mesmo com várias abas abertas!)
+          const newOrders = list
+            .filter((o: any) => o?.id && !seenOrderIdsRef.current.has(o.id))
+            .sort((a: any, b: any) => getOrderEffectiveTs(a) - getOrderEffectiveTs(b));
+
           if (newOrders.length > 0) {
-            newOrders.forEach((order: any) => {
+            hasLiveApprovedOrders = true;
+            newOrders.forEach((order: any, idx: number) => {
+              seenOrderIdsRef.current.add(order.id);
+              const shouldSystemPush = !notifiedSet.has(order.id);
               notifiedSet.add(order.id);
 
-              // Vibrate phone on mobile if supported
-              if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-                try { navigator.vibrate([200, 100, 300]); } catch {}
-              }
+              const runLivePing = () => {
+                // Feed visual iOS notification stack immediately (ts = Date.now() para garantir topo + "agora")
+                pushOrderToStack(order, true);
 
-              const saleMsg = formatSaleNotificationMessage(order.amount);
+                if (shouldSystemPush) {
+                  if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+                    try { navigator.vibrate([200, 100, 300]); } catch {}
+                  }
+                  const saleMsg = formatSaleNotificationMessage(order.amount);
+                  sendSystemPushNotification(SALE_NOTIFICATION_TITLE, saleMsg, `sale-${order.id}`);
+                }
+              };
 
-              // Feed visual notification stack with real approved sale
-              if (window.NotifStack) {
-                window.NotifStack.push({
-                  id: order.id,
-                  title: SALE_NOTIFICATION_TITLE,
-                  message: saleMsg,
-                  amount: Number(order.amount) || 0,
-                  customerName: order.customerName || 'Cliente',
-                  method: order.transaction?.method || 'M-Pesa',
-                  icon: '/logo.png',
-                });
-              }
-
-              // Mobile / Desktop Native Push Notification
-              sendSystemPushNotification(
-                SALE_NOTIFICATION_TITLE,
-                saleMsg,
-                `sale-${order.id}`
-              );
+              if (idx === 0) runLivePing();
+              else setTimeout(runLivePing, idx * 260);
             });
 
-            localStorage.setItem('otterfy_notified_orders', JSON.stringify(Array.from(notifiedSet)));
+            try {
+              localStorage.setItem('otterfy_notified_orders', JSON.stringify(Array.from(notifiedSet)));
+            } catch {}
 
             // Sincroniza e atualiza automaticamente os gráficos e KPIs da dashboard sem reload!
             try {
               router.refresh();
               if (typeof window !== 'undefined') {
-                window.dispatchEvent(new CustomEvent('orders_updated', { detail: json }));
+                window.dispatchEvent(
+                  new CustomEvent('orders_updated', {
+                    detail: { ...json, source: 'top-nav-poller' },
+                  })
+                );
               }
             } catch {}
           }
+        }
+
+        if (summaryChanged && !hasLiveApprovedOrders && typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('orders_updated', {
+              detail: { ...json, source: 'top-nav-poller' },
+            })
+          );
         }
 
         // ==========================================================
@@ -492,7 +534,7 @@ export default function DashboardTopNav() {
       if (isCancelled) return;
       await checkOrdersAndAlert();
       if (!isCancelled) {
-        timeoutId = setTimeout(poll, 4000);
+        timeoutId = setTimeout(poll, 2500);
       }
     }
 
@@ -500,17 +542,61 @@ export default function DashboardTopNav() {
 
     const handleVisibility = () => {
       if (!document.hidden && !isFetchingRef.current) {
-        checkOrdersAndAlert();
+        void checkOrdersAndAlert();
       }
     };
+
+    const handleExternalOrdersUpdated = (e: Event) => {
+      const customEvt = e as CustomEvent;
+      if (customEvt.detail?.source === 'top-nav-poller') return;
+      if (!isFetchingRef.current) {
+        void checkOrdersAndAlert();
+      }
+    };
+
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'OTTERFY_LIVE_SALE' || !event.data?.sale) return;
+      const sale = event.data.sale;
+      if (sale.id && !seenOrderIdsRef.current.has(sale.id)) {
+        seenOrderIdsRef.current.add(sale.id);
+        try {
+          const prevNotified = JSON.parse(localStorage.getItem('otterfy_notified_orders') || '[]');
+          const set = new Set<string>(Array.isArray(prevNotified) ? prevNotified : []);
+          set.add(sale.id);
+          localStorage.setItem('otterfy_notified_orders', JSON.stringify(Array.from(set)));
+        } catch {}
+        if (window.NotifStack) {
+          window.NotifStack.push({
+            id: sale.id,
+            title: sale.title || SALE_NOTIFICATION_TITLE,
+            message: sale.message || formatSaleNotificationMessage(sale.amount),
+            amount: Number(sale.amount) || 0,
+            icon: '/logo.png',
+            ts: typeof sale.ts === 'number' ? sale.ts : Date.now(),
+          });
+        }
+      }
+      if (!isFetchingRef.current) {
+        void checkOrdersAndAlert();
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('orders_updated', handleExternalOrdersUpdated);
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
 
     return () => {
       isCancelled = true;
       if (timeoutId) clearTimeout(timeoutId);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('orders_updated', handleExternalOrdersUpdated);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
     };
-  }, [pathname, router]);
+  }, [router]);
 
   // Dynamic Milestone calculation (6 marcos oficiais Otterfy)
   const getNextMilestone = (rev: number) => {

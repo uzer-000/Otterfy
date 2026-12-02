@@ -4,6 +4,8 @@ import { syncPendingOrdersLifecycle } from '@/lib/orderSync';
 import { getEffectiveLostTimestampMs, isLostOrderStatus } from '@/lib/orderLifecycle';
 import { getMozambiqueDate, createMozambiqueDateUtc } from '@/lib/utils';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -102,17 +104,24 @@ export async function GET(req: Request) {
     const skip = (page - 1) * limit;
     const paginatedOrders = allOrders.slice(skip, skip + limit);
 
-    return NextResponse.json({
-      data: paginatedOrders,
-      orders: paginatedOrders,
-      summary,
-      meta: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit) || 1,
+    return NextResponse.json(
+      {
+        data: paginatedOrders,
+        orders: paginatedOrders,
+        summary,
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
       },
-    });
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        },
+      }
+    );
   } catch (error) {
     console.error('Erro ao buscar pagamentos:', error);
     return NextResponse.json({ error: 'Erro interno do servidor.' }, { status: 500 });

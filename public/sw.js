@@ -1,4 +1,4 @@
-// Otterfy Service Worker for Real Background Web Push & System Notifications (v2.2)
+// Otterfy Service Worker for Real Background Web Push & System Notifications (v2.3)
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
@@ -66,7 +66,27 @@ self.addEventListener('push', (event) => {
     },
   };
 
-  event.waitUntil(self.registration.showNotification(payload.title, options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(payload.title, options),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+        for (const client of clientList) {
+          try {
+            client.postMessage({
+              type: 'OTTERFY_LIVE_SALE',
+              sale: {
+                id: payload.orderId || options.tag,
+                title: payload.title,
+                message: payload.body,
+                amount: payload.amount,
+                ts: Date.now(),
+              },
+            });
+          } catch {}
+        }
+      }),
+    ])
+  );
 });
 
 // Handle notification click to focus or open dashboard
