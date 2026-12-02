@@ -71,6 +71,7 @@ export default function CheckoutForm({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [status, setStatus] = useState<'form' | 'submitting' | 'error'>('form');
+  const [submitStage, setSubmitStage] = useState<'creating' | 'redirecting' | 'opening_pin'>('creating');
   const [errorMessage, setErrorMessage] = useState('');
 
   // Form Fields
@@ -248,6 +249,13 @@ export default function CheckoutForm({
     } else if (digits.startsWith('86') || digits.startsWith('87')) {
       setPaymentMethod('EMOLA');
     }
+    if (validationErrors.phone && /^8[4567]\d{7}$/.test(digits)) {
+      setValidationErrors((prev) => {
+        const next = { ...prev };
+        delete next.phone;
+        return next;
+      });
+    }
   };
 
   const handleApplySpecificCoupon = (codeToApply: string) => {
@@ -310,7 +318,16 @@ export default function CheckoutForm({
     }
 
     setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
+    if (Object.keys(errors).length > 0) {
+      const firstId = errors.name ? 'name' : errors.phone ? 'phone' : 'acceptedTerms';
+      const el = typeof document !== 'undefined' ? document.getElementById(firstId) : null;
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => el.focus({ preventScroll: true }), 180);
+      }
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -318,6 +335,7 @@ export default function CheckoutForm({
     if (!validate()) return;
 
     setStatus('submitting');
+    setSubmitStage('creating');
     setErrorMessage('');
 
     const cleanPhone = phone.replace(/\D/g, '');
@@ -379,18 +397,22 @@ export default function CheckoutForm({
 
       const candidateUrl = data.checkoutUrl || (data.status === 'APPROVED' ? data.upsellUrl : undefined);
 
-      // If REDIRECT gateway (Zenofy, EscalePay, etc.), immediately navigate to hosted payment authorization URL
+      // If REDIRECT gateway (Zenofy, EscalePay, etc.), show crisp redirecting stage then navigate cleanly
       if (
         (data.status === 'REDIRECT' || data.gateway === 'zenofy' || data.gateway === 'escalepay') &&
         candidateUrl &&
         /^https?:\/\//i.test(candidateUrl)
       ) {
-        window.location.replace(candidateUrl);
+        setSubmitStage('redirecting');
+        setTimeout(() => {
+          window.location.replace(candidateUrl);
+        }, 220);
         return;
       }
 
       // If PENDING USSD Push (M-Pesa / e-Mola via native gateway), open interactive waiting screen with instructions & polling
       if (data.status === 'PENDING' && data.orderId) {
+        setSubmitStage('opening_pin');
         setUssdModalData({
           orderId: String(data.orderId),
           customerPhone: `+258${cleanPhone}`,
@@ -466,9 +488,48 @@ export default function CheckoutForm({
 
   return (
     <>
-      <div className="w-full max-w-[480px] mx-auto bg-white rounded-[28px] border border-slate-200/85 shadow-[0_16px_44px_-12px_rgba(15,23,42,0.09),0_4px_14px_-4px_rgba(15,23,42,0.04)] overflow-hidden transition-colors" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
+      <div className="relative w-full max-w-[480px] mx-auto bg-white rounded-[28px] border border-slate-200/85 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.11),0_4px_16px_-4px_rgba(15,23,42,0.05)] overflow-hidden transition-all duration-300" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
         {/* Top subtle emerald accent line */}
-        <div className="h-1 w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669]" />
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669]" />
+
+        {/* Fluid Processing Overlay so clicking Pay feels immediate and never dry */}
+        {status === 'submitting' && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
+          >
+            <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center relative">
+                <div className="w-7 h-7 border-[3px] border-emerald-600 border-t-transparent rounded-full animate-spin" />
+              </div>
+              <div className="space-y-1">
+                <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  {paymentMethod === 'MPESA' ? 'Vodacom M-Pesa' : 'Movitel e-Mola'} • {formatMZN(totalCalculatedPrice)}
+                </span>
+                <h3 className="text-base font-black text-slate-900 pt-1">
+                  {submitStage === 'redirecting'
+                    ? 'Sessão segura pronta!'
+                    : submitStage === 'opening_pin'
+                    ? 'A enviar solicitação PIN...'
+                    : 'A processar o seu pedido...'}
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {submitStage === 'redirecting'
+                    ? 'A encaminhar para a autorização oficial de pagamento.'
+                    : 'A preparar pagamento encriptado. Por favor, aguarde um instante.'}
+                </p>
+              </div>
+              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className={`h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500 ${
+                    submitStage === 'redirecting' ? 'w-full' : 'w-2/3 animate-pulse'
+                  }`}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
       <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-6 md:p-7 space-y-4 sm:space-y-5" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
         {/* ========================================================================= */}
@@ -569,7 +630,17 @@ export default function CheckoutForm({
               type="text"
               autoComplete="name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setName(val);
+                if (validationErrors.name && val.trim().length >= 2) {
+                  setValidationErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.name;
+                    return next;
+                  });
+                }
+              }}
               aria-required="true"
               aria-invalid={Boolean(validationErrors.name)}
               aria-describedby={validationErrors.name ? 'name-error' : undefined}
@@ -699,10 +770,10 @@ export default function CheckoutForm({
               return (
                 <div
                   key={offer.key}
-                  className={`rounded-2xl border-2 transition-all overflow-hidden ${
+                  className={`rounded-2xl border-2 transition-all duration-200 overflow-hidden active:scale-[0.99] ${
                     isSelected
-                      ? 'border-[#059669] bg-emerald-50/80 shadow-md ring-2 ring-emerald-500/20'
-                      : 'border-dashed border-emerald-500/60 bg-emerald-50/20 hover:border-emerald-500 hover:bg-emerald-50/40'
+                      ? 'border-[#059669] bg-emerald-50/85 shadow-md ring-2 ring-emerald-500/20 -translate-y-0.5'
+                      : 'border-dashed border-emerald-500/60 bg-emerald-50/20 hover:border-emerald-500 hover:bg-emerald-50/45 hover:-translate-y-0.5'
                   }`}
                 >
                   {/* Top attention banner */}
@@ -819,21 +890,30 @@ export default function CheckoutForm({
         )}
 
         {/* ========================================================================= */}
-        {/* 5B. SUMMARY ROW (NOME DO PRODUTO ... TOTAL MT)                            */}
+        {/* 5B. SUMMARY ROW (PRODUTO + BUMPS + DESCONTO + TOTAL FLUIDO)               */}
         {/* ========================================================================= */}
-        <div className="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200/90 text-slate-800 space-y-1">
+        <div className="px-4 py-3.5 rounded-2xl bg-slate-50/95 border border-slate-200/90 text-slate-800 space-y-1.5 transition-all">
+          <div className="flex items-center justify-between text-xs text-slate-600">
+            <span className="truncate pr-2">{productName}</span>
+            <span className="font-semibold text-slate-800 whitespace-nowrap">{formatMZN(price)}</span>
+          </div>
+          {includeOrderBump && isOrderBumpAvailable && (
+            <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold animate-fadeIn">
+              <span className="truncate pr-2">+ {orderBumpTitle}</span>
+              <span className="whitespace-nowrap">+ {formatMZN(orderBumpPrice)}</span>
+            </div>
+          )}
           {appliedCoupon && (
-            <div className="flex items-center justify-between text-xs text-[#047857] font-semibold">
+            <div className="flex items-center justify-between text-xs text-[#047857] font-semibold animate-fadeIn">
               <span>Desconto ({appliedCoupon.code} • -{appliedCoupon.discountPercent}%)</span>
               <span>- {formatMZN(discountAmount)}</span>
             </div>
           )}
-          <div className="flex items-center justify-between text-sm sm:text-base">
-            <span className="font-semibold text-slate-700 truncate pr-2 text-xs sm:text-sm">
-              Total a pagar ({productName}
-              {includeOrderBump && isOrderBumpAvailable ? ` + ${orderBumpTitle}` : ''})
+          <div className="flex items-center justify-between text-sm sm:text-base pt-1.5 border-t border-slate-200/80">
+            <span className="font-bold text-slate-800 text-xs sm:text-sm">
+              Total a pagar
             </span>
-            <span className="font-black text-slate-950 whitespace-nowrap text-base sm:text-lg">
+            <span className="font-black text-slate-950 whitespace-nowrap text-base sm:text-lg tracking-tight">
               {formatMZN(totalCalculatedPrice)}
             </span>
           </div>
@@ -894,7 +974,7 @@ export default function CheckoutForm({
         <button
           type="submit"
           disabled={status === 'submitting'}
-          className="otter-keep-colors checkout-cta-attention w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669] hover:from-[#047857] hover:to-[#059669] active:scale-[0.99] disabled:opacity-75 text-white font-extrabold text-base sm:text-lg py-4 px-4 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-2"
+          className="otter-keep-colors checkout-cta-attention w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669] hover:from-[#047857] hover:to-[#059669] shadow-[0_10px_25px_-5px_rgba(5,150,105,0.4)] hover:shadow-[0_14px_30px_-5px_rgba(5,150,105,0.5)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] disabled:opacity-75 text-white font-extrabold text-base sm:text-lg py-4 px-4 rounded-xl flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-2"
         >
           {status === 'submitting' ? (
             <span className="flex items-center gap-2 text-white">

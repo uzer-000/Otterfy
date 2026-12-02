@@ -271,25 +271,17 @@ export default function AwardsModal({ isOpen, onClose, currentRevenue }: AwardsM
                 }`}
               >
                 <div className="flex items-center gap-3.5 flex-1 min-w-0">
-                  {/* Visual item slot */}
-                  <div
-                    className={`relative w-16 h-16 sm:w-18 sm:h-18 rounded-2xl border flex flex-col items-center justify-center shrink-0 overflow-hidden group transition-all ${
-                      isLight
-                        ? 'bg-white border-[#CBD5E1] shadow-sm hover:border-violet-500'
-                        : 'bg-[#171420] border-[#2A2538] shadow-inner hover:border-violet-500/50'
-                    }`}
-                  >
+                  {/* Floating visual item slot (no boxy frame) */}
+                  <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center shrink-0 group transition-all">
                     {!hasError && m.imageSrc ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={m.imageSrc}
                         alt={`Premiação ${m.name}`}
                         onError={() => handleImageError(m.level)}
-                        className={
-                          m.type === 'bracelet'
-                            ? "w-full h-full object-cover scale-125"
-                            : "w-full h-full object-contain p-1 group-hover:scale-110 transition-transform duration-300"
-                        }
+                        className={`w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(124,58,237,0.3)] group-hover:scale-110 transition-transform duration-300 ${
+                          !isUnlocked ? 'opacity-80 saturate-75' : ''
+                        }`}
                       />
                     ) : (
                       <div className="flex flex-col items-center justify-center text-center p-1">

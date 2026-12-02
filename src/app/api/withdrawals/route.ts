@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import dbStore from '@/lib/store';
+import { calculateBalanceSummary, getSaleReleaseInfo } from '@/lib/financialRules';
 
 export interface WithdrawalRecord {
   id: string;
@@ -101,53 +102,48 @@ function saveAccounts(list: PayoutAccount[]) {
 
 export async function GET() {
   try {
+    const nowMs = Date.now();
     const allOrders = await dbStore.getOrders();
     const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
-    const pendingOrders = allOrders.filter((o) => o.status === 'PENDING');
-
-    const grossRevenue = approvedOrders.reduce((sum, o) => sum + o.amount, 0);
-    // Payzeno Wallet mode fee: 7% on confirmed payments
-    const platformFeeRate = 0.07;
-    const totalPlatformFee = Math.round(grossRevenue * platformFeeRate);
-    const netRevenue = grossRevenue - totalPlatformFee;
 
     const withdrawals = getWithdrawals();
-    const completedWithdrawals = withdrawals.filter((w) => w.status === 'COMPLETED');
-    const totalWithdrawn = completedWithdrawals.reduce((sum, w) => sum + w.amount, 0);
-
-    const pendingWithdrawals = withdrawals.filter((w) => w.status === 'PENDING');
-    const totalPendingWithdrawalAmount = pendingWithdrawals.reduce((sum, w) => sum + w.amount, 0);
-
-    // Available for withdrawal = Net Revenue minus already withdrawn or pending withdrawal
-    const availableBalance = Math.max(0, netRevenue - totalWithdrawn - totalPendingWithdrawalAmount);
-
-    // Pending escrow: pending orders volume (estimated potential)
-    const pendingEscrow = pendingOrders.reduce((sum, o) => sum + o.amount, 0);
+    const summary = calculateBalanceSummary(approvedOrders, withdrawals, nowMs);
 
     const accounts = getAccounts();
 
     return NextResponse.json({
       success: true,
       balance: {
-        grossRevenue,
-        platformFeeRate: 7,
-        totalPlatformFee,
-        netRevenue,
-        availableBalance,
-        pendingEscrow,
-        totalWithdrawn,
-        withdrawalFeeRate: 0, // 0% withdrawal fee in Payzeno Wallet mode
+        grossRevenue: summary.grossRevenue,
+        platformFeeRate: summary.platformFeeRate,
+        totalPlatformFee: summary.totalPlatformFee,
+        netRevenue: summary.netRevenue,
+        releasedNetRevenue: summary.releasedNetRevenue,
+        availableBalance: summary.availableBalance,
+        pendingEscrow: summary.pendingEscrow,
+        totalWithdrawn: summary.totalWithdrawn,
+        withdrawalFeeRate: summary.withdrawalFeeRate, // 0% de comissão no saque
+        holdDays: summary.holdDays, // Retenção de 7 dias após a venda
+        nextReleaseAt: summary.nextReleaseAt,
         settlementMode: 'WALLET', // 'WALLET' | 'DIRECT'
       },
       withdrawals,
       accounts,
-      approvedOrders: approvedOrders.slice(0, 50).map((o) => ({
-        id: o.id,
-        amount: o.amount,
-        createdAt: o.createdAt,
-        productName: o.product?.name || 'Produto Otterfy',
-        method: o.transaction?.method || 'MPESA',
-      })),
+      approvedOrders: approvedOrders.slice(0, 100).map((o) => {
+        const rel = getSaleReleaseInfo(o.amount, o.createdAt, nowMs);
+        return {
+          id: o.id,
+          amount: o.amount,
+          feeAmount: rel.feeAmount,
+          netAmount: rel.netAmount,
+          releaseAt: rel.releaseAt,
+          isReleased: rel.isReleased,
+          daysRemaining: rel.daysRemaining,
+          createdAt: o.createdAt,
+          productName: o.product?.name || 'Produto Otterfy',
+          method: o.transaction?.method || 'MPESA',
+        };
+      }),
     });
   } catch (err: unknown) {
     console.error('Error fetching balance & withdrawals:', err);
@@ -204,25 +200,23 @@ export async function POST(req: Request) {
       );
     }
 
-    // Recalculate balance to prevent over-withdrawing
+    // Recalculate balance with 15% platform fee & 7-day release hold to prevent over-withdrawing
     const allOrders = await dbStore.getOrders();
     const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
-    const grossRevenue = approvedOrders.reduce((sum, o) => sum + o.amount, 0);
-    const netRevenue = grossRevenue - Math.round(grossRevenue * 0.07);
-
     const withdrawals = getWithdrawals();
-    const lockedAmount = withdrawals
-      .filter((w) => w.status === 'COMPLETED' || w.status === 'PENDING')
-      .reduce((sum, w) => sum + w.amount, 0);
-
-    const currentAvailable = Math.max(0, netRevenue - lockedAmount);
+    const summary = calculateBalanceSummary(approvedOrders, withdrawals);
+    const currentAvailable = summary.availableBalance;
 
     if (withdrawAmount > currentAvailable) {
+      const holdNote =
+        summary.pendingEscrow > 0
+          ? ` (${summary.pendingEscrow.toLocaleString('pt-MZ')} MZN em retenção de 7 dias)`
+          : '';
       return NextResponse.json(
         {
           error: `Saldo insuficiente. Disponível para saque: ${currentAvailable.toLocaleString(
             'pt-MZ'
-          )} MZN`,
+          )} MZN${holdNote}`,
         },
         { status: 400 }
       );

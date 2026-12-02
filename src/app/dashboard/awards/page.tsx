@@ -210,10 +210,12 @@ function PlaqueCardThumbnail({
   imageSrc,
   name,
   hasModel3D,
+  isLocked,
 }: {
   imageSrc: string;
   name: string;
   hasModel3D?: boolean;
+  isLocked?: boolean;
 }) {
   const [tilt, setTilt] = useState({ x: 0, y: 0, shineX: 50, shineY: 50 });
   const [hovered, setHovered] = useState(false);
@@ -242,37 +244,63 @@ function PlaqueCardThumbnail({
     <div
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      className="w-20 h-24 sm:w-24 sm:h-28 shrink-0 rounded-2xl bg-slate-50 dark:bg-[#06050A] border border-slate-200/90 dark:border-white/10 overflow-hidden flex items-center justify-center relative p-2 shadow-inner select-none cursor-pointer"
-      style={{ perspective: '800px' }}
+      className="w-24 h-28 sm:w-28 sm:h-32 shrink-0 flex items-center justify-center relative select-none cursor-pointer group/art"
+      style={{ perspective: '900px' }}
     >
+      {/* Subtle floating aura behind the plaque/item (no square box) */}
       <div
-        className="relative w-full h-full flex items-center justify-center transition-transform duration-100 ease-out"
+        className={`absolute inset-2 rounded-full blur-xl pointer-events-none transition-opacity duration-300 ${
+          isLocked
+            ? 'bg-violet-500/10 opacity-40 group-hover/art:opacity-75'
+            : 'bg-violet-600/25 opacity-75 group-hover/art:opacity-100'
+        }`}
+      />
+
+      <div
+        className="relative w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
         style={{
           transformStyle: 'preserve-3d',
-          transform: `rotateY(${tilt.y}deg) rotateX(${tilt.x}deg) scale3d(${
-            hovered ? 1.08 : 1
-          }, ${hovered ? 1.08 : 1}, 1)`,
+          transform: `rotateY(${tilt.y}deg) rotateX(${tilt.x}deg) translateZ(8px) scale3d(${
+            hovered ? 1.1 : 1
+          }, ${hovered ? 1.1 : 1}, 1)`,
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={imageSrc}
           alt={name}
-          className="w-full h-full object-contain filter drop-shadow-md pointer-events-none"
+          className={`w-full h-full object-contain pointer-events-none transition-all duration-300 ${
+            isLocked
+              ? 'opacity-85 saturate-75 drop-shadow-[0_14px_22px_rgba(0,0,0,0.45)] group-hover/art:opacity-100 group-hover/art:saturate-100'
+              : 'drop-shadow-[0_18px_28px_rgba(124,58,237,0.35)]'
+          }`}
         />
 
         {/* Specular shine on cursor move */}
         <div
-          className="absolute inset-0 rounded-xl pointer-events-none transition-opacity duration-150 mix-blend-overlay"
+          className="absolute inset-0 pointer-events-none transition-opacity duration-150 mix-blend-overlay rounded-2xl"
           style={{
             opacity: hovered ? 0.65 : 0,
-            background: `radial-gradient(circle at ${tilt.shineX}% ${tilt.shineY}%, rgba(255,255,255,0.7) 0%, transparent 60%)`,
+            background: `radial-gradient(circle at ${tilt.shineX}% ${tilt.shineY}%, rgba(255,255,255,0.75) 0%, transparent 60%)`,
           }}
         />
       </div>
 
+      {/* Centered translucent padlock on locked plaques like GGCheckout reference */}
+      {isLocked && (
+        <span
+          aria-hidden="true"
+          className="w-7 h-7 rounded-full bg-black/55 dark:bg-black/70 border border-white/25 backdrop-blur-xs flex items-center justify-center text-white/90 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow-md"
+        >
+          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+        </span>
+      )}
+
       {hasModel3D && (
-        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-black/80 backdrop-blur-xs text-[9px] font-mono font-bold text-white border border-white/15 z-10 pointer-events-none">
+        <span className="opacity-0 group-hover/art:opacity-100 transition-opacity absolute -bottom-1 right-0 px-1.5 py-0.5 rounded-md bg-violet-600 text-[9px] font-mono font-bold text-white shadow-sm pointer-events-none">
           3D
         </span>
       )}
@@ -412,179 +440,157 @@ export default function AwardsPage() {
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. TIMELINE VERTICAL COM CARDS HORIZONTAIS (REVERSE ENG GG CHECKOUT)      */}
+      {/* 3. TIMELINE VERTICAL COM PLACAS FLUTUANTES (ESTILO REFERÊNCIA OTTERFY)    */}
       {/* ========================================================================= */}
-      <div className="relative pl-8 sm:pl-12 space-y-4 sm:space-y-5">
-        {/* Linha vertical pontilhada / sólida do timeline */}
-        <div className="absolute left-[13px] sm:left-[21px] top-8 bottom-8 w-[2px] border-l-2 border-dashed border-slate-200 dark:border-[#221D2F] pointer-events-none" />
-
-        {MILESTONES.map((milestone) => {
+      <div className="relative pl-9 sm:pl-14 space-y-6 sm:space-y-8 pt-2">
+        {MILESTONES.map((milestone, idx) => {
           const isConquered = milestone.target === 0 || totalRevenue >= milestone.target;
           const isCurrentTarget = nextMilestone.id === milestone.id && !isConquered;
-          const needed = Math.max(0, milestone.target - totalRevenue);
-          const percentLabel =
-            milestone.target > 0 ? formatProgressPercent(totalRevenue, milestone.target) : '100%';
+          const isLast = idx === MILESTONES.length - 1;
+          const isLocked = !isConquered && !isCurrentTarget;
+          const hasReachedTrack = isConquered || isCurrentTarget;
+          const stepIndexLabel = `${milestone.id}/${MILESTONES.length}`;
 
           return (
             <div key={milestone.id} className="relative group">
+              {/* Conector vertical entre este marco e o próximo (sólido roxo até o marco atual, pontilhado abaixo) */}
+              {!isLast && (
+                <div
+                  className={`absolute -left-9 sm:-left-14 top-12 -bottom-8 -translate-x-1/2 w-[2px] pointer-events-none ${
+                    isConquered
+                      ? 'bg-gradient-to-b from-violet-600 to-violet-500'
+                      : isCurrentTarget
+                      ? 'border-l-2 border-dashed border-slate-300 dark:border-[#2C253D]'
+                      : 'border-l-2 border-dashed border-slate-200 dark:border-[#221D2F]'
+                  }`}
+                />
+              )}
+
               {/* Nó do Timeline à Esquerda */}
               <div
-                className={`absolute -left-8 sm:-left-12 top-6 -translate-x-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center font-bold text-xs z-10 transition-all ${
+                className={`absolute -left-9 sm:-left-14 top-7 -translate-x-1/2 w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs z-10 transition-all ${
                   isConquered
-                    ? 'bg-violet-600 text-white shadow-md ring-4 ring-white dark:ring-[#07060B]'
+                    ? 'bg-white dark:bg-[#0D0B14] text-violet-600 dark:text-violet-400 border-2 border-violet-600 shadow-sm ring-4 ring-[#F5F3FA] dark:ring-[#08070C]'
                     : isCurrentTarget
-                    ? 'bg-violet-600 text-white ring-4 ring-violet-500/30 shadow-lg shadow-violet-600/30'
-                    : 'bg-slate-100 dark:bg-[#121016] text-slate-400 dark:text-[#64748B] border border-slate-200 dark:border-[#1E1B26] ring-4 ring-white dark:ring-[#07060B]'
+                    ? 'bg-violet-600 text-white ring-4 ring-violet-500/30 shadow-lg shadow-violet-600/35'
+                    : 'bg-slate-100 dark:bg-[#121016] text-slate-400 dark:text-[#64748B] border border-slate-300 dark:border-[#252033] ring-4 ring-[#F5F3FA] dark:ring-[#08070C]'
                 }`}
               >
                 {isConquered ? (
-                  <svg className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3}>
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.8}>
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 ) : isCurrentTarget ? (
                   <span>{milestone.id}</span>
                 ) : (
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                   </svg>
                 )}
               </div>
 
-              {/* Card Horizontal Estilo GG Checkout */}
+              {/* Card apenas para conquistados/marco atual; futuros flutuam limpos direto sobre a página */}
               <div
                 onClick={() => handleMilestoneClick(milestone)}
-                className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-5 cursor-pointer ${
+                className={`transition-all duration-200 relative flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 cursor-pointer ${
                   isCurrentTarget
-                    ? 'border-violet-500/90 ring-1 ring-violet-500/25 bg-violet-50/30 dark:bg-[#0D0B14] shadow-lg shadow-violet-500/10'
+                    ? 'rounded-2xl border border-violet-500/75 bg-gradient-to-r from-violet-50/90 via-white to-violet-50/40 dark:from-[#161124] dark:via-[#110D1B] dark:to-[#0B0912] p-4 sm:p-6 shadow-xl shadow-violet-600/10'
                     : isConquered
-                    ? 'border-slate-200 dark:border-[#1E1B26] bg-white dark:bg-[#0E0C15] hover:border-violet-400/50 shadow-xs'
-                    : 'border-slate-200/90 dark:border-[#16131F] bg-white/80 dark:bg-[#090810] hover:border-violet-500/30 hover:bg-slate-50/40 dark:hover:bg-[#0C0A13]'
+                    ? 'rounded-2xl border border-slate-200/90 dark:border-white/15 bg-white/95 dark:bg-[#0D0B14]/90 hover:border-violet-500/50 p-4 sm:p-6 shadow-sm'
+                    : 'px-2 sm:px-3 py-2.5 rounded-2xl hover:bg-violet-500/[0.04] dark:hover:bg-white/[0.02]'
                 }`}
               >
-                {/* Lado Esquerdo: Imagem + Detalhes */}
-                <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-                  {/* Plaque Thumbnail with 3D Cursor-Tracking Parallax Tilt */}
+                <div className="flex items-center gap-5 sm:gap-7 min-w-0">
+                  {/* Placa / Troféu Flutuante (sem grid quadrada prendendo) */}
                   <PlaqueCardThumbnail
                     imageSrc={milestone.imageSrc}
                     name={milestone.name}
                     hasModel3D={Boolean(milestone.modelGlb)}
+                    isLocked={isLocked}
                   />
 
-                  {/* Textos & Botões de Ação */}
                   <div className="space-y-1.5 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-[#F8FAFC]">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span
+                        className={`font-bold text-sm sm:text-base tracking-tight ${
+                          isLocked
+                            ? 'text-slate-700 dark:text-[#E2E8F0]'
+                            : 'text-slate-900 dark:text-[#F8FAFC]'
+                        }`}
+                      >
                         {milestone.name}
                       </span>
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-[#94A3B8]">
-                        {milestone.badgeTag}
+                      <span className="text-[11px] font-mono font-semibold text-slate-400 dark:text-[#64748B]">
+                        {stepIndexLabel}
                       </span>
+                      {hasReachedTrack && milestone.target > 0 && (
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-violet-600/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
+                          {milestone.badgeTag}
+                        </span>
+                      )}
                     </div>
 
-                    <div className="text-xs sm:text-sm font-extrabold text-violet-600 dark:text-violet-400 font-mono">
+                    <div className="text-sm sm:text-base font-extrabold text-violet-600 dark:text-violet-400 font-mono">
                       {milestone.heading}
                     </div>
 
-                    <p className="text-xs text-slate-600 dark:text-[#94A3B8] leading-relaxed max-w-xl line-clamp-2">
+                    <p className="text-xs text-slate-500 dark:text-[#94A3B8] leading-relaxed max-w-xl">
                       {milestone.description}
                     </p>
 
-                    {/* Botões Internos conforme o Screenshot GG Checkout */}
-                    <div className="pt-1 flex items-center gap-2 flex-wrap">
-                      {milestone.type === 'starter_community' ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setWhatsappModalOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs cursor-pointer transition-all"
-                          >
-                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                              <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2" />
-                            </svg>
-                            <span>Entrar no WhatsApp</span>
-                          </button>
-                        </>
-                      ) : isCurrentTarget ? (
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white bg-violet-600 px-3 py-1 rounded-lg shadow-sm">
-                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                            Você está aqui
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setViewer3DMilestone(milestone);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-violet-600 hover:text-white dark:bg-white/5 dark:hover:bg-violet-600 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 transition-all cursor-pointer"
-                          >
-                            <svg className="w-3 h-3 text-violet-500 group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5" />
-                            </svg>
-                            <span>{milestone.modelGlb ? 'Ver em 3D (360°)' : 'Ver Prévia'}</span>
-                          </button>
-                        </div>
-                      ) : (
+                    {/* Botões inline iguais à referência no tema roxo Otterfy */}
+                    <div className="pt-1.5 flex items-center gap-2.5 flex-wrap">
+                      {milestone.type === 'starter_community' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setWhatsappModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-[#14111E] hover:bg-violet-50 dark:hover:bg-violet-950/40 text-slate-800 dark:text-white border border-slate-200 dark:border-white/15 transition-all cursor-pointer"
+                        >
+                          <svg className="w-3.5 h-3.5 text-violet-500 fill-current" viewBox="0 0 24 24">
+                            <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2" />
+                          </svg>
+                          <span>Entrar no WhatsApp</span>
+                        </button>
+                      )}
+
+                      {isCurrentTarget && (
+                        <span className="otter-keep-colors inline-flex items-center gap-1.5 text-xs font-bold text-white bg-violet-600 px-3.5 py-1.5 rounded-xl shadow-md shadow-violet-600/25">
+                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                          Você está aqui
+                        </span>
+                      )}
+
+                      {isConquered && milestone.type !== 'starter_community' && milestone.type !== 'community' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setClaimModalMilestone(milestone);
+                          }}
+                          className="otter-keep-colors inline-flex items-center gap-1.5 text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 px-3.5 py-1.5 rounded-xl transition-all shadow-md shadow-violet-600/25 cursor-pointer"
+                        >
+                          Resgatar Troféu
+                        </button>
+                      )}
+
+                      {milestone.type !== 'starter_community' && (
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setViewer3DMilestone(milestone);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-violet-600 hover:text-white dark:bg-white/5 dark:hover:bg-violet-600 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 transition-all cursor-pointer"
+                          className="opacity-80 group-hover:opacity-100 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100/80 hover:bg-violet-600 hover:text-white dark:bg-white/[0.04] dark:hover:bg-violet-600 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 transition-all cursor-pointer"
                         >
-                          <svg className="w-3 h-3 text-violet-500 group-hover:text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5" />
-                          </svg>
-                          <span>{milestone.modelGlb ? 'Ver em 3D (360°)' : 'Ver Prévia'}</span>
+                          <span>{milestone.modelGlb ? 'Inspecionar em 3D' : 'Ver detalhes'}</span>
                         </button>
                       )}
                     </div>
                   </div>
-                </div>
-
-                {/* Lado Direito: Status / Faltam X MT */}
-                <div className="flex md:flex-col items-center md:items-end justify-between md:justify-center border-t md:border-t-0 pt-3 md:pt-0 border-slate-200 dark:border-[#1E1B26] shrink-0 text-right">
-                  {isConquered ? (
-                    <div className="space-y-2 text-right">
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 rounded-full">
-                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                        Conquistado
-                      </span>
-
-                      {milestone.type !== 'starter_community' && milestone.type !== 'community' && (
-                        <div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setClaimModalMilestone(milestone);
-                            }}
-                            className="block w-full text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 px-4 py-1.5 rounded-xl transition-all shadow-md shadow-violet-600/20 cursor-pointer"
-                          >
-                            Resgatar Troféu
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-0.5">
-                      <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-[#64748B]">
-                        FALTAM
-                      </div>
-                      <div className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F8FAFC] font-mono">
-                        {formatMZN(needed)}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-[#64748B]">
-                        {percentLabel} concluído
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>

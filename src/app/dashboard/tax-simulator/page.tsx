@@ -6,34 +6,25 @@ import Link from 'next/link';
 export default function TaxSimulatorPage() {
   const [saleAmount, setSaleAmount] = useState<number>(1000);
   const [method, setMethod] = useState<'mpesa' | 'emola' | 'card'>('mpesa');
-  const [withdrawalAmount, setWithdrawalAmount] = useState<number>(1000);
 
-  // Regras de taxa padrão de gateways em Moçambique
-  const rates = {
-    mpesa: { label: 'M-Pesa (Vodacom)', percent: 3.5, fixed: 0 },
-    emola: { label: 'e-Mola (Movitel)', percent: 3.5, fixed: 0 },
-    card: { label: 'Cartão de Crédito / Débito', percent: 4.5, fixed: 5 },
-  };
-
-  const otterfyFeePercent = 1.99; // Taxa padrão Otterfy
-  const withdrawalFee = 15; // Taxa fixa de saque
+  // Taxas oficiais Otterfy: 15% por venda aprovada, 0% no saque, retenção de 7 dias
+  const otterfyFeePercent = 15;
+  const withdrawalFee = 0;
 
   const calculation = useMemo(() => {
-    const r = rates[method];
-    const gatewayFee = (saleAmount * r.percent) / 100 + r.fixed;
-    const platformFee = (saleAmount * otterfyFeePercent) / 100;
-    const totalFees = gatewayFee + platformFee;
-    const netAmount = Math.max(0, saleAmount - totalFees);
+    const platformFee = Math.round(((saleAmount * otterfyFeePercent) / 100) * 100) / 100;
+    const totalFees = platformFee;
+    const netAmount = Math.max(0, Math.round((saleAmount - totalFees) * 100) / 100);
     const netPercent = saleAmount > 0 ? ((netAmount / saleAmount) * 100).toFixed(1) : '0';
 
     return {
-      gatewayFee,
+      gatewayFee: 0,
       platformFee,
       totalFees,
       netAmount,
       netPercent,
     };
-  }, [saleAmount, method]);
+  }, [saleAmount]);
 
   return (
     <div className="w-full max-w-6xl 2xl:max-w-[1800px] mx-auto space-y-6 animate-in fade-in duration-300">
@@ -119,9 +110,9 @@ export default function TaxSimulatorPage() {
               <div className="grid grid-cols-3 gap-2.5">
                 {(
                   [
-                    { id: 'mpesa', name: 'M-Pesa', rate: '3.5%' },
-                    { id: 'emola', name: 'e-Mola', rate: '3.5%' },
-                    { id: 'card', name: 'Cartão', rate: '4.5% + 5MT' },
+                    { id: 'mpesa', name: 'M-Pesa', rate: 'Incluída nos 15%' },
+                    { id: 'emola', name: 'e-Mola', rate: 'Incluída nos 15%' },
+                    { id: 'card', name: 'Cartão', rate: 'Incluída nos 15%' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -152,12 +143,16 @@ export default function TaxSimulatorPage() {
               Simulador de Saque
             </h2>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-[var(--text-secondary)]">Taxa fixa de transferência bancária/mobile:</span>
-              <span className="font-bold text-[var(--text-primary)]">15,00 MT</span>
+              <span className="text-[var(--text-secondary)]">Comissão de saque (M-Pesa / e-Mola / Banco):</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">0,00 MT (0%)</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-[var(--text-secondary)]">Prazo de retenção após a venda:</span>
+              <span className="font-bold text-[var(--text-primary)]">7 dias</span>
             </div>
             <div className="pt-2 border-t border-[var(--border-color)] flex items-center justify-between">
               <span className="text-sm font-medium text-[var(--text-primary)]">Ao sacar 1.000 MT você recebe:</span>
-              <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">985,00 MT</span>
+              <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">1.000,00 MT</span>
             </div>
           </div>
         </div>
@@ -185,15 +180,15 @@ export default function TaxSimulatorPage() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Taxa Gateway ({rates[method].label}):</span>
+                <span className="text-[var(--text-secondary)]">Taxa da Plataforma ({otterfyFeePercent}% por venda):</span>
                 <span className="font-semibold text-rose-500">
-                  - {calculation.gatewayFee.toFixed(2)} MT
+                  - {calculation.platformFee.toFixed(2)} MT
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Taxa Otterfy ({otterfyFeePercent}%):</span>
-                <span className="font-semibold text-rose-500">
-                  - {calculation.platformFee.toFixed(2)} MT
+                <span className="text-[var(--text-secondary)]">Comissão de Saque:</span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  {withdrawalFee.toFixed(2)} MT (0%)
                 </span>
               </div>
               <div className="flex justify-between pt-2 border-t border-[var(--border-color)] font-bold">

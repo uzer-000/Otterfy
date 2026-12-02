@@ -230,6 +230,15 @@ const ICONS = {
       <path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
     </>
   ),
+  // Push USSD (smartphone + sinal PIN)
+  ussd_push: (
+    <>
+      <rect width="12" height="18" x="6" y="3" rx="2" />
+      <path d="M10 17h4" />
+      <path d="M15 8a3 3 0 0 1 0 4" />
+      <path d="M17.5 6a6 6 0 0 1 0 8" />
+    </>
+  ),
   // Minhas faturas (banknote)
   invoices: (
     <>
@@ -410,6 +419,7 @@ function buildSections(isAdmin: boolean): NavSection[] {
             { kind: 'link', name: 'WhatsApp', href: '/dashboard/automations', icon: 'whatsapp' },
             { kind: 'link', name: 'Telegram Bot', href: '/dashboard/telegram-bot', icon: 'telegram' },
             { kind: 'link', name: 'Discord Bot', href: '/dashboard/discord-bot', icon: 'discord' },
+            { kind: 'link', name: 'Push USSD (PIN)', href: '/dashboard/ussd-push', icon: 'ussd_push' },
             { kind: 'link', name: 'Carrinhos Abandona...', href: '/dashboard/campaigns', icon: 'abandoned_carts' },
             { kind: 'link', name: 'Simulador de Taxas', href: '/dashboard/tax-simulator', icon: 'tax_calc' },
             { kind: 'link', name: 'MCP', href: '/dashboard/developer', icon: 'mcp' },

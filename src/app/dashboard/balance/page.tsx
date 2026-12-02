@@ -15,6 +15,8 @@ interface BalanceData {
   pendingEscrow: number;
   totalWithdrawn: number;
   withdrawalFeeRate: number;
+  holdDays?: number;
+  nextReleaseAt?: string | null;
   settlementMode: 'WALLET' | 'DIRECT';
 }
 
@@ -68,13 +70,15 @@ const MOZ_BANKS = [
 export default function BalancePage() {
   const [balance, setBalance] = useState<BalanceData>({
     grossRevenue: 0,
-    platformFeeRate: 7,
+    platformFeeRate: 15,
     totalPlatformFee: 0,
     netRevenue: 0,
     availableBalance: 0,
     pendingEscrow: 0,
     totalWithdrawn: 0,
     withdrawalFeeRate: 0,
+    holdDays: 7,
+    nextReleaseAt: null,
     settlementMode: 'WALLET',
   });
 
@@ -82,7 +86,18 @@ export default function BalancePage() {
   const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>([]);
   const [accounts, setAccounts] = useState<PayoutAccount[]>([]);
   const [approvedSales, setApprovedSales] = useState<
-    { id: string; amount: number; createdAt: string; productName: string; method: string }[]
+    {
+      id: string;
+      amount: number;
+      feeAmount?: number;
+      netAmount?: number;
+      releaseAt?: string;
+      isReleased?: boolean;
+      daysRemaining?: number;
+      createdAt: string;
+      productName: string;
+      method: string;
+    }[]
   >([]);
   const [loading, setLoading] = useState(true);
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
@@ -180,17 +195,25 @@ export default function BalancePage() {
       });
     });
 
-    // Real approved sales ledger items from database
+    // Real approved sales ledger items from database (15% platform fee + 7-day release hold)
     approvedSales.forEach((sale) => {
-      const feeAmount = Math.round(sale.amount * 0.07 * 100) / 100;
+      const feeAmount =
+        typeof sale.feeAmount === 'number'
+          ? sale.feeAmount
+          : Math.round(sale.amount * 0.15 * 100) / 100;
+      const releaseTag = sale.isReleased
+        ? 'Liberado (7d+)'
+        : sale.daysRemaining
+        ? `A liberar em ${sale.daysRemaining}d`
+        : 'Retenção 7d';
       list.push({
         id: `sale-${sale.id}`,
         date: sale.createdAt,
         reference: sale.id,
         type: 'SALE',
-        description: `Venda Aprovada: ${sale.productName}`,
+        description: `Venda Aprovada: ${sale.productName} • ${releaseTag}`,
         method: sale.method || 'MPESA',
-        status: 'COMPLETED',
+        status: sale.isReleased === false ? 'PENDING' : 'COMPLETED',
         amount: sale.amount,
         isCredit: true,
       });
@@ -200,7 +223,7 @@ export default function BalancePage() {
           date: sale.createdAt,
           reference: `FEE-${sale.id}`,
           type: 'FEE',
-          description: `Comissão Otterfy (7%) — ${sale.productName}`,
+          description: `Comissão Otterfy (15%) — ${sale.productName}`,
           method: 'INTERNAL',
           status: 'COMPLETED',
           amount: feeAmount,
@@ -352,7 +375,7 @@ export default function BalancePage() {
           </div>
           <p className="text-xs sm:text-sm text-[#94A3B8]">
             {settlementMode === 'WALLET'
-              ? 'Recebimento na Carteira Otterfy / Payzeno • 7% por venda aprovada • Saques com 0% de comissão'
+              ? 'Recebimento na Carteira Otterfy • 15% por venda aprovada • Retenção de 7 dias • Saques com 0% de comissão'
               : 'Liquidação direta nas contas da sua empresa nos gateways • Faturamento mensal negociado'}
           </p>
         </div>
@@ -422,19 +445,19 @@ export default function BalancePage() {
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-white/80 pt-1">
-            <span>Disponível para saque imediato</span>
+            <span>Liberado após 7 dias da venda</span>
             <span className="font-semibold text-white">M-Pesa / e-Mola / Banco</span>
           </div>
         </div>
 
-        {/* Card 2: Saldo a Liberar (Pending Escrow) */}
+        {/* Card 2: Saldo a Liberar (Retenção de 7 dias após a venda) */}
         <div className="otter-stat-card otter-stat-card--amber otter-keep-colors p-5 sm:p-6 rounded-2xl min-h-[160px] flex flex-col justify-between shadow-lg">
           <div className="flex items-start justify-between gap-3">
             <span className="text-[13px] font-medium text-white/95 tracking-tight">
               Saldo a Liberar
             </span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white">
-              Em processamento
+              Retenção 7 dias
             </span>
           </div>
 
@@ -445,8 +468,12 @@ export default function BalancePage() {
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-white/80 pt-1">
-            <span>Vendas em compensação (D+1)</span>
-            <span className="font-semibold text-white">Próximo ciclo</span>
+            <span>Libera 7 dias após a venda</span>
+            <span className="font-semibold text-white">
+              {balance.nextReleaseAt
+                ? `Próx: ${new Date(balance.nextReleaseAt).toLocaleDateString('pt-MZ', { day: '2-digit', month: '2-digit' })}`
+                : 'Prazo: 7 dias'}
+            </span>
           </div>
         </div>
 
@@ -499,13 +526,13 @@ export default function BalancePage() {
           </div>
 
           <div className={`flex items-center justify-between text-[11px] pt-1 ${isLight ? 'text-slate-500' : 'text-[#94A3B8]'}`}>
-            <span>Após taxa da plataforma (7%)</span>
+            <span>Após taxa da plataforma (15%)</span>
             <span className="font-semibold text-violet-600 dark:text-violet-400 font-mono">Bruto: {formatMZN(balance.grossRevenue)}</span>
           </div>
         </div>
       </div>
 
-      {/* Visual Fee Journey Flow (Payzeno's 4 Practical Steps) */}
+      {/* Visual Fee Journey Flow (4 Practical Steps) */}
       <div className="otter-widget-card p-5 sm:p-6 rounded-2xl border shadow-xl">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <div>
@@ -553,10 +580,10 @@ export default function BalancePage() {
               <span className="w-6 h-6 rounded-full bg-red-500 text-white font-bold text-xs flex items-center justify-center shrink-0">
                 2
               </span>
-              <span className={`text-xs font-semibold ${isLight ? 'text-slate-600' : 'text-[#94A3B8]'}`}>Taxa da Plataforma (7%)</span>
+              <span className={`text-xs font-semibold ${isLight ? 'text-slate-600' : 'text-[#94A3B8]'}`}>Taxa da Plataforma (15%)</span>
             </div>
             <div className="my-1">
-              <span className="text-xl font-bold font-mono text-red-600 dark:text-red-400">- 70 MZN</span>
+              <span className="text-xl font-bold font-mono text-red-600 dark:text-red-400">- 150 MZN</span>
             </div>
             <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-500' : 'text-[#94A3B8]'}`}>Cobrada unicamente sobre pagamentos aprovados. Sem mensalidade.</p>
           </div>
@@ -571,12 +598,12 @@ export default function BalancePage() {
               <span className="w-6 h-6 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
                 3
               </span>
-              <span className="text-xs font-semibold text-violet-400">Saldo Disponível</span>
+              <span className="text-xs font-semibold text-violet-400">Saldo a Liberar (7 dias)</span>
             </div>
             <div className="my-1">
-              <span className="text-xl font-bold font-mono text-violet-300">930 MZN</span>
+              <span className="text-xl font-bold font-mono text-violet-500 dark:text-violet-300">850 MZN</span>
             </div>
-            <p className="text-[11px] text-[#94A3B8] mt-1">Líquido adicionado à sua carteira, pronto para solicitação de saque.</p>
+            <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-600' : 'text-[#94A3B8]'}`}>Valor líquido retido por 7 dias após a venda antes da liberação para saque.</p>
           </div>
 
           {/* Step 4 */}
@@ -589,12 +616,12 @@ export default function BalancePage() {
               <span className="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
                 4
               </span>
-              <span className="text-xs font-semibold text-emerald-400">Saque (0% Comissão)</span>
+              <span className="text-xs font-semibold text-emerald-500 dark:text-emerald-400">Saque (0% Comissão)</span>
             </div>
             <div className="my-1">
-              <span className="text-xl font-bold font-mono text-emerald-400">930 MZN</span>
+              <span className="text-xl font-bold font-mono text-emerald-600 dark:text-emerald-400">850 MZN</span>
             </div>
-            <p className="text-[11px] text-[#94A3B8] mt-1">Cai 100% limpo na sua conta bancária ou M-Pesa. Taxa de saque: 0 MT.</p>
+            <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-600' : 'text-[#94A3B8]'}`}>Após 7 dias, cai 100% limpo na sua conta ou carteira. Taxa de saque: 0 MT.</p>
           </div>
         </div>
       </div>
@@ -736,7 +763,7 @@ export default function BalancePage() {
                   filterType === 'FEE' ? 'bg-violet-600 text-white font-bold' : 'text-slate-600 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-white'
                 }`}
               >
-                Taxas (7%)
+                Taxas (15%)
               </button>
             </div>
 

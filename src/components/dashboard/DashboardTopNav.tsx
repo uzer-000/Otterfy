@@ -542,6 +542,7 @@ export default function DashboardTopNav() {
     if (path.startsWith('/dashboard/marketing')) return 'Marketing & Cupons';
     if (path.startsWith('/dashboard/refunds')) return 'Reembolsos';
     if (path.startsWith('/dashboard/developer')) return 'Desenvolvedor & APIs';
+    if (path.startsWith('/dashboard/ussd-push')) return 'Push USSD (M-Pesa / e-Mola)';
     if (path.startsWith('/dashboard/automations')) return 'Automações';
     return 'Dashboard';
   };
