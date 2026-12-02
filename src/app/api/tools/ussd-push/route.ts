@@ -10,6 +10,7 @@ import {
 } from '@/services/payment/zenofy';
 import { getActiveGatewayAsync } from '@/services/payment/gatewayManager';
 import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { requireAdminResponse } from '@/lib/security';
 
 export const maxDuration = 60;
 
@@ -30,6 +31,9 @@ function inferMozMethod(nineDigits: string, fallbackMethod?: string | null): 'MP
 
 export async function GET() {
   try {
+    const unauthorized = await requireAdminResponse();
+    if (unauthorized) return unauthorized;
+
     await syncPendingOrdersLifecycle();
     const allOrders = await dbStore.getOrders();
 
@@ -83,6 +87,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const unauthorized = await requireAdminResponse();
+    if (unauthorized) return unauthorized;
+
     const body = await req.json().catch(() => ({}));
     const orderId = String(body.orderId || '').trim();
 

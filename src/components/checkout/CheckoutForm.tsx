@@ -290,8 +290,23 @@ export default function CheckoutForm({
         );
       } catch {}
     }
-    if (redirectUrl && /^https?:\/\//i.test(redirectUrl)) {
-      window.location.href = redirectUrl;
+    let safeRedirect: string | undefined;
+    if (redirectUrl) {
+      try {
+        const parsed = new URL(redirectUrl);
+        if (
+          parsed.protocol === 'https:' ||
+          (process.env.NODE_ENV !== 'production' &&
+            parsed.protocol === 'http:' &&
+            parsed.hostname === 'localhost')
+        ) {
+          safeRedirect = parsed.toString();
+        }
+      } catch {}
+    }
+
+    if (safeRedirect) {
+      window.location.href = safeRedirect;
     } else {
       router.push(`/pay/success?ref=${encodeURIComponent(orderId)}`);
     }

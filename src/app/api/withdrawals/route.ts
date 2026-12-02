@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import dbStore from '@/lib/store';
 import { calculateBalanceSummary, getSaleReleaseInfo } from '@/lib/financialRules';
+import { requireAdminResponse } from '@/lib/security';
 
 export interface WithdrawalRecord {
   id: string;
@@ -102,6 +103,9 @@ function saveAccounts(list: PayoutAccount[]) {
 
 export async function GET() {
   try {
+    const unauthorized = await requireAdminResponse();
+    if (unauthorized) return unauthorized;
+
     const nowMs = Date.now();
     const allOrders = await dbStore.getOrders();
     const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
@@ -153,6 +157,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const unauthorized = await requireAdminResponse();
+    if (unauthorized) return unauthorized;
+
     const body = await req.json();
     const { action } = body;
 

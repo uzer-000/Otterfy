@@ -127,22 +127,28 @@ export async function POST(req: Request) {
 
     const resolvedBumpAmount =
       validSelectedOffers.length > 0
-        ? validSelectedOffers.reduce((sum, offer) => sum + offer.price, 0)
-        : hasOrderBump && orderBumpAmount
-        ? Number(orderBumpAmount)
+        ? validSelectedOffers.reduce((sum, offer) => sum + Math.max(0, offer.price), 0)
+        : hasOrderBump &&
+          checkoutSettings?.orderBump?.enabled === true &&
+          Number(checkoutSettings?.orderBump?.price) > 0
+        ? Number(checkoutSettings.orderBump.price)
         : 0;
 
     const resolvedBumpTitle =
       validSelectedOffers.length > 0
         ? validSelectedOffers.map((offer) => offer.title).filter(Boolean).join(' + ')
-        : orderBumpTitle || '';
+        : hasOrderBump && checkoutSettings?.orderBump?.enabled === true
+        ? String(checkoutSettings.orderBump.title || '').trim()
+        : '';
 
     const resolvedHasOrderBump = resolvedBumpAmount > 0;
 
     let discountPercent = 0;
     if (couponCode) {
       const coupon = checkoutSettings?.coupons?.find(
-        (item) => item.code.trim().toUpperCase() === couponCode.toUpperCase()
+        (item) =>
+          (item as { active?: boolean }).active !== false &&
+          item.code.trim().toUpperCase() === couponCode.toUpperCase()
       );
       if (coupon && Number.isFinite(Number(coupon.discountPercent))) {
         discountPercent = Math.min(100, Math.max(0, Number(coupon.discountPercent)));
