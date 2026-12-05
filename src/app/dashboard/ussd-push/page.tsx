@@ -12,6 +12,7 @@ interface AutoScheduleInfo {
   lastStatus: 'PENDING' | 'APPROVED' | 'ERROR' | null;
   nextAt: string | null;
   eligible: boolean;
+  excluded?: boolean;
   reason?: string;
 }
 
@@ -370,6 +371,73 @@ export default function UssdPushToolPage() {
     }
   };
 
+  const handleExcludeFromAuto = async (item: UssdCandidate) => {
+    // Atualização otimista imediata na UI
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === item.id
+          ? {
+              ...it,
+              auto: {
+                count: it.auto?.count || 0,
+                manualCount: it.auto?.manualCount || 0,
+                lastAt: it.auto?.lastAt || null,
+                lastStatus: it.auto?.lastStatus || null,
+                nextAt: null,
+                eligible: false,
+                excluded: true,
+                reason: 'Removido do push automático',
+              },
+            }
+          : it
+      )
+    );
+    setAutoNotice(`"${item.customerName}" foi removido do push automático.`);
+
+    try {
+      const res = await fetch('/api/tools/ussd-push/auto', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'exclude', orderId: item.id }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setAutoData({
+          settings: json.settings,
+          status: json.status,
+          log: Array.isArray(json.log) ? json.log : [],
+        });
+      }
+      const candidates = await fetchCandidates();
+      if (candidates) applyFetched(candidates);
+    } catch {
+      setAutoNotice('Erro de ligação ao remover cliente do push automático.');
+    }
+  };
+
+  const handleRestoreToAuto = async (item: UssdCandidate) => {
+    try {
+      const res = await fetch('/api/tools/ussd-push/auto', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore', orderId: item.id }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setAutoData({
+          settings: json.settings,
+          status: json.status,
+          log: Array.isArray(json.log) ? json.log : [],
+        });
+        setAutoNotice(`"${item.customerName}" reativado no push automático.`);
+      }
+      const candidates = await fetchCandidates();
+      if (candidates) applyFetched(candidates);
+    } catch {
+      setAutoNotice('Erro de ligação ao reativar cliente no push automático.');
+    }
+  };
+
   const directDetectedMethod = detectMethodFromDigits(directPhone);
   const directValidPhone = /^8[4567]\d{7}$/.test(directPhone);
   const directFeedback = pushState.__direct__;
@@ -551,8 +619,7 @@ export default function UssdPushToolPage() {
   const upcomingAutoQueue = useMemo(() => {
     return items
       .filter((i) => i.auto?.eligible && i.auto.nextAt)
-      .sort((a, b) => new Date(a.auto!.nextAt!).getTime() - new Date(b.auto!.nextAt!).getTime())
-      .slice(0, 8);
+      .sort((a, b) => new Date(a.auto!.nextAt!).getTime() - new Date(b.auto!.nextAt!).getTime());
   }, [items]);
 
   const pendingCount = items.filter((i) => i.category === 'pending').length;
@@ -1015,15 +1082,26 @@ export default function UssdPushToolPage() {
                             </span>
                             {item.auto && (
                               <span
-                                className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border ${
+                                className={`inline-flex items-center gap-1.5 text-[10.5px] font-semibold px-2 py-0.5 rounded-md border ${
                                   item.auto.eligible
                                     ? 'bg-violet-500/10 border-violet-500/25 text-violet-600 dark:text-violet-300'
                                     : 'bg-slate-100 dark:bg-[#0F0E14] border-slate-200 dark:border-[#1E1B26] text-slate-500 dark:text-[#64748B]'
                                 }`}
                               >
-                                {item.auto.eligible
-                                  ? `Auto: ${formatNextDueLabel(item.auto.nextAt)} (${item.auto.count}x auto)`
-                                  : item.auto.reason}
+                                <span>
+                                  {item.auto.eligible
+                                    ? `Auto: ${formatNextDueLabel(item.auto.nextAt)} (${item.auto.count}x auto)`
+                                    : item.auto.reason}
+                                </span>
+                                {item.auto.excluded && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRestoreToAuto(item)}
+                                    className="text-violet-600 dark:text-violet-400 hover:underline font-bold cursor-pointer"
+                                  >
+                                    Reativar
+                                  </button>
+                                )}
                               </span>
                             )}
                           </div>
@@ -1458,12 +1536,24 @@ export default function UssdPushToolPage() {
                     : 'Ative o Push Automático acima para ver os próximos disparos agendados.'}
                 </p>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
                   {upcomingAutoQueue.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-[#0F0E14] border border-slate-200 dark:border-[#1E1B26]"
+                      className="relative flex items-center justify-between gap-3 p-3 pr-9 rounded-xl bg-slate-50 dark:bg-[#0F0E14] border border-slate-200 dark:border-[#1E1B26]"
                     >
+                      <button
+                        type="button"
+                        onClick={() => void handleExcludeFromAuto(item)}
+                        aria-label={`Remover ${item.customerName} do push automático`}
+                        title="Remover este cliente do push automático"
+                        className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-slate-900 dark:text-[#F8FAFC] truncate">

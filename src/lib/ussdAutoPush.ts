@@ -74,6 +74,7 @@ export interface AutoPushRunSummary {
 
 export interface UssdAutoPushState {
   orders: Record<string, AutoPushOrderState>;
+  excludedOrderIds?: Record<string, string>;
   log: AutoPushLogEntry[];
   lastRunAt?: string;
   lastRun?: AutoPushRunSummary;
@@ -111,6 +112,7 @@ export interface AutoSchedule {
   lastStatus: AutoPushOrderState['lastStatus'] | null;
   nextAt: string | null;
   eligible: boolean;
+  excluded?: boolean;
   reason?: string;
 }
 
@@ -216,11 +218,13 @@ export async function getAutoPushState(): Promise<UssdAutoPushState> {
   const stored = await readSystemJson<UssdAutoPushState>(STATE_KEY, STATE_FILE);
   const state: UssdAutoPushState = {
     orders: {},
+    excludedOrderIds: {},
     log: [],
     ...(memoryState || {}),
     ...(stored || {}),
   };
   if (!state.orders || typeof state.orders !== 'object') state.orders = {};
+  if (!state.excludedOrderIds || typeof state.excludedOrderIds !== 'object') state.excludedOrderIds = {};
   if (!Array.isArray(state.log)) state.log = [];
   memoryState = state;
   return state;
@@ -232,9 +236,36 @@ async function saveAutoPushState(state: UssdAutoPushState) {
     const t = new Date(entry.lastAt).getTime();
     if (!Number.isFinite(t) || now - t > STATE_RETENTION_MS) delete state.orders[id];
   }
+  if (state.excludedOrderIds) {
+    for (const [id, at] of Object.entries(state.excludedOrderIds)) {
+      const t = new Date(at).getTime();
+      if (!Number.isFinite(t) || now - t > STATE_RETENTION_MS * 2) delete state.excludedOrderIds[id];
+    }
+  }
   state.log = state.log.slice(0, LOG_LIMIT);
   memoryState = state;
   await writeSystemJson(STATE_KEY, 'System USSD Auto Push State', STATE_FILE, state);
+}
+
+export async function excludeOrderFromAutoPush(orderId: string): Promise<UssdAutoPushState> {
+  const cleanId = String(orderId || '').trim();
+  const state = await getAutoPushState();
+  if (!cleanId) return state;
+  state.excludedOrderIds = {
+    ...(state.excludedOrderIds || {}),
+    [cleanId]: new Date().toISOString(),
+  };
+  await saveAutoPushState(state);
+  return state;
+}
+
+export async function restoreOrderToAutoPush(orderId: string): Promise<UssdAutoPushState> {
+  const cleanId = String(orderId || '').trim();
+  const state = await getAutoPushState();
+  if (!cleanId || !state.excludedOrderIds) return state;
+  delete state.excludedOrderIds[cleanId];
+  await saveAutoPushState(state);
+  return state;
 }
 
 // ============================================================================
@@ -364,6 +395,9 @@ export function computeAutoSchedule(
     eligible: false,
   };
 
+  if (state.excludedOrderIds?.[item.id]) {
+    return { ...base, excluded: true, reason: 'Removido do push automático' };
+  }
   if (!settings.enabled) return { ...base, reason: 'Push automático desativado' };
   if (item.category === 'pending' && !settings.pendingEnabled) {
     return { ...base, reason: 'Automático de pendentes desligado' };

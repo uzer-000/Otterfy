@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { requireAdminResponse } from '@/lib/security';
 import { resolveBaseUrl } from '@/lib/ussdPush';
 import {
+  excludeOrderFromAutoPush,
   getAutoPushSettings,
   getAutoPushState,
   isInQuietHours,
+  restoreOrderToAutoPush,
   runUssdAutoPushCycle,
   saveAutoPushSettings,
   type UssdAutoPushSettings,
@@ -75,7 +77,9 @@ export async function PUT(req: Request) {
 }
 
 /**
- * Executa um ciclo agora.
+ * Ações no motor de push automático:
+ * - action "exclude": remove um pedido específico (ex: teste) do push automático.
+ * - action "restore": reativa o push automático para um pedido removido.
  * - action "run": botão "Executar agora" no painel.
  * - action "tick": batimento silencioso do painel aberto (backup do cron).
  */
@@ -84,6 +88,17 @@ export async function POST(req: Request) {
   if (unauthorized) return unauthorized;
   try {
     const body = await req.json().catch(() => ({}));
+
+    if (body?.action === 'exclude' && body?.orderId) {
+      await excludeOrderFromAutoPush(String(body.orderId));
+      return NextResponse.json(await buildStatusPayload());
+    }
+
+    if (body?.action === 'restore' && body?.orderId) {
+      await restoreOrderToAutoPush(String(body.orderId));
+      return NextResponse.json(await buildStatusPayload());
+    }
+
     const trigger = body?.action === 'run' ? 'manual' : 'dashboard';
     const summary = await runUssdAutoPushCycle({ baseUrl: resolveBaseUrl(req), trigger });
     return NextResponse.json({ ...(await buildStatusPayload()), run: summary });
