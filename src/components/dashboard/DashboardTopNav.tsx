@@ -598,6 +598,40 @@ export default function DashboardTopNav() {
     };
   }, [router]);
 
+  // Background heartbeat for USSD Auto-Push while dashboard is open (complements external cron)
+  useEffect(() => {
+    let cancelled = false;
+    const runTick = async () => {
+      if (cancelled || document.hidden) return;
+      try {
+        const res = await fetch('/api/tools/ussd-push/auto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'tick' }),
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const json = await res.json().catch(() => null);
+        if (json?.run?.approved > 0 && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('orders_updated'));
+        }
+      } catch {}
+    };
+
+    const initialTimer = setTimeout(() => {
+      void runTick();
+    }, 8000);
+    const intervalId = setInterval(() => {
+      void runTick();
+    }, 4.5 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(initialTimer);
+      clearInterval(intervalId);
+    };
+  }, []);
+
   // Dynamic Milestone calculation (6 marcos oficiais Otterfy)
   const getNextMilestone = (rev: number) => {
     if (rev < 50000) return { name: 'Pulseira Bronze', target: 50000, tag: '1/6', image: '/awards/50k.png' };

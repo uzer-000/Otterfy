@@ -1,0 +1,27 @@
+name: Otterfy USSD Auto-Push Scheduler
+
+on:
+  schedule:
+    # Executa a cada 15 minutos; o servidor só dispara push quando o intervalo configurado (ex: 2h) vencer
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger-auto-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Otterfy Auto-Push Cron Endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Secrets APP_URL e/ou CRON_SECRET não configurados no repositório. A ignorar."
+            exit 0
+          fi
+          BASE="${APP_URL%/}"
+          curl -fsS --max-time 55 \
+            -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$BASE/api/cron/ussd-auto-push"
+          echo ""
