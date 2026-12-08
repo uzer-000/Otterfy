@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
 import dbStore from '@/lib/store';
 import { syncPendingOrdersLifecycle } from '@/lib/orderSync';
 import {
@@ -8,7 +7,7 @@ import {
   zenofyProvider,
 } from '@/services/payment/zenofy';
 import { getActiveGatewayAsync } from '@/services/payment/gatewayManager';
-import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
 import { requireAdminResponse } from '@/lib/security';
 import {
   inferMozMethod,
@@ -215,17 +214,13 @@ export async function POST(req: Request) {
       }
 
       if (isPaid) {
-        await dbStore.updateOrderTransaction(order.id, { status: 'APPROVED', method: resolvedMethod });
-        try {
-          await prisma.order.update({ where: { id: order.id }, data: { status: 'APPROVED' } });
-          if (order.transaction?.id) {
-            await prisma.transaction.update({
-              where: { id: order.transaction.id },
-              data: { status: 'APPROVED', method: resolvedMethod },
-            });
-          }
-        } catch {}
-        await dispatchAllApprovedOrderEvents(requestedProduct, { ...order, status: 'APPROVED' });
+        await approveOrderAndDispatch({
+          orderId: order.id,
+          product: requestedProduct,
+          transactionId: order.transaction?.id,
+          method: resolvedMethod,
+          existingOrder: order,
+        });
         await recordPushAttempt({
           orderId: order.id,
           source: 'manual',

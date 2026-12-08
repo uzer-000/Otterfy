@@ -4,6 +4,7 @@ import { enrichCheckoutSettingsWithBumpImages } from '@/lib/orderBumpImages';
 import CheckoutForm from '@/components/checkout/CheckoutForm';
 import CheckoutUrgencyTimer from '@/components/checkout/CheckoutUrgencyTimer';
 import { CheckoutTrackingScripts } from '@/components/checkout/CheckoutTrackingScripts';
+import { resolveProductTrackingIds } from '@/services/tracking/webhookConfig';
 import { LegalFooter } from '@/components/legal/LegalFooter';
 
 interface PageProps {
@@ -77,8 +78,7 @@ export default async function CheckoutPage({ params }: PageProps) {
     catalogProducts
   );
 
-  const metaPixelId = /^\d{5,32}$/.test(product.tracking?.metaPixelId || '') ? product.tracking!.metaPixelId : undefined;
-  const utmifyPixelId = /^[A-Za-z0-9_-]{3,80}$/.test(product.tracking?.utmifyPixelId || '') ? product.tracking!.utmifyPixelId : undefined;
+  const { metaPixelId, utmifyPixelId } = await resolveProductTrackingIds(product);
 
   const bannerUrl = product.checkoutSettings?.customCheckout?.bannerUrl;
   // Opt-in only: do not display countdown timer unless explicitly enabled by seller

@@ -6,7 +6,7 @@ import {
   zenofyProvider,
 } from '@/services/payment/zenofy';
 import { getActiveGatewayAsync } from '@/services/payment/gatewayManager';
-import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
 
 export function normalizeMozNineDigits(rawPhone?: string | null): string {
   const digits = String(rawPhone || '').replace(/\D/g, '');
@@ -174,21 +174,13 @@ export async function pushExistingOrder(params: {
   }
 
   if (isPaid) {
-    await dbStore.updateOrderTransaction(order.id, { status: 'APPROVED', method: resolvedMethod });
-
-    if (order.transaction?.id) {
-      try {
-        await prisma.$transaction([
-          prisma.order.update({ where: { id: order.id }, data: { status: 'APPROVED' } }),
-          prisma.transaction.update({
-            where: { id: order.transaction.id },
-            data: { status: 'APPROVED', method: resolvedMethod },
-          }),
-        ]);
-      } catch {}
-    }
-
-    await dispatchAllApprovedOrderEvents(product, { ...order, status: 'APPROVED' });
+    await approveOrderAndDispatch({
+      orderId: order.id,
+      product,
+      transactionId: order.transaction?.id,
+      method: resolvedMethod,
+      existingOrder: order,
+    });
 
     return {
       ok: true,

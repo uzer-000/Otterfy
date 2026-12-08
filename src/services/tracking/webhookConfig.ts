@@ -3,7 +3,7 @@ import path from 'path';
 import prisma from '@/lib/prisma';
 
 export interface StoredIntegrationConfig {
-  id: string; // 'webhook' | 'n8n' | 'utmify' | 'whatsapp' | 'salesfunnel' | 'membership'
+  id: string; // 'meta' | 'webhook' | 'n8n' | 'utmify' | 'whatsapp' | 'salesfunnel' | 'membership'
   name: string;
   status: 'Ativo' | 'Inativo';
   fields: Record<string, string>;
@@ -49,6 +49,16 @@ let memoryLogs: WebhookLogEntry[] = [];
 let memoryPushSubs: StoredPushSubscription[] = [];
 
 const DEFAULT_INTEGRATION_CONFIGS: StoredIntegrationConfig[] = [
+  {
+    id: 'meta',
+    name: 'Meta Pixel & CAPI',
+    status: process.env.META_PIXEL_ID ? 'Ativo' : 'Inativo',
+    fields: {
+      pixelId: process.env.META_PIXEL_ID || '',
+      apiToken: process.env.META_CAPI_ACCESS_TOKEN || '',
+      testEventCode: process.env.META_TEST_EVENT_CODE || '',
+    },
+  },
   {
     id: 'webhook',
     name: 'Webhook',
@@ -214,7 +224,10 @@ export async function saveIntegrationConfig(
     ...(updates.fields || {}),
   };
   const hasActiveFieldUrl = Boolean(
-    mergedFields.webhookUrl?.trim() || mergedFields.apiUrl?.trim() || mergedFields.pixelId?.trim() || mergedFields.apiToken?.trim()
+    mergedFields.webhookUrl?.trim() ||
+      mergedFields.apiUrl?.trim() ||
+      mergedFields.pixelId?.trim() ||
+      mergedFields.apiToken?.trim()
   );
   const resolvedStatus: 'Ativo' | 'Inativo' =
     updates.status ?? (idx >= 0 ? all[idx].status : 'Ativo') ?? (hasActiveFieldUrl ? 'Ativo' : 'Inativo');
@@ -337,6 +350,42 @@ export async function savePushSubscription(sub: StoredPushSubscription): Promise
     fs.writeFileSync(PUSH_SUBS_FILE_PATH, JSON.stringify(next, null, 2), 'utf8');
   } catch {}
   return next;
+}
+
+export async function resolveProductTrackingIds(product?: {
+  tracking?: { metaPixelId?: string; utmifyPixelId?: string } | null;
+  checkoutSettings?: { _tracking?: { metaPixelId?: string; utmifyPixelId?: string } } | null;
+} | null): Promise<{ metaPixelId?: string; utmifyPixelId?: string }> {
+  const prodTracking = product?.tracking || product?.checkoutSettings?._tracking;
+  let rawMeta = prodTracking?.metaPixelId?.trim() || '';
+  let rawUtmify = prodTracking?.utmifyPixelId?.trim() || '';
+
+  if (!rawMeta || !rawUtmify) {
+    try {
+      const allIntegs = await getAllIntegrationsAsync();
+      if (!rawMeta) {
+        const metaGlobal = allIntegs.find(
+          (i) => i.id === 'meta' && (i.status === 'Ativo' || i.fields?.pixelId?.trim())
+        );
+        if (metaGlobal?.fields?.pixelId?.trim()) {
+          rawMeta = metaGlobal.fields.pixelId.trim();
+        }
+      }
+      if (!rawUtmify) {
+        const utmifyGlobal = allIntegs.find(
+          (i) => i.id === 'utmify' && (i.status === 'Ativo' || i.fields?.pixelId?.trim())
+        );
+        if (utmifyGlobal?.fields?.pixelId?.trim()) {
+          rawUtmify = utmifyGlobal.fields.pixelId.trim();
+        }
+      }
+    } catch {}
+  }
+
+  return {
+    metaPixelId: /^\d{5,32}$/.test(rawMeta) ? rawMeta : undefined,
+    utmifyPixelId: /^[A-Za-z0-9_-]{3,80}$/.test(rawUtmify) ? rawUtmify : undefined,
+  };
 }
 
 export async function removePushSubscription(endpoint: string): Promise<void> {

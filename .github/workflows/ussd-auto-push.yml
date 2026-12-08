@@ -2,8 +2,8 @@ name: Otterfy USSD Auto-Push Scheduler
 
 on:
   schedule:
-    # Executa a cada 15 minutos; o servidor só dispara push quando o intervalo configurado (ex: 2h) vencer
-    - cron: '*/15 * * * *'
+    # Executa a cada 5 minutos para reconciliar pedidos pendentes e disparar push quando o intervalo vencer
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:

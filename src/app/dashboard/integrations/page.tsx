@@ -42,6 +42,25 @@ const ALL_WEBHOOK_EVENTS = [
 
 const DEFAULT_INTEGRATIONS: IntegrationConfig[] = [
   {
+    id: 'meta',
+    name: 'Meta Pixel & CAPI',
+    description: 'Pixel do Facebook + API de Conversões (CAPI) global com deduplicação, fbp/fbc e atribuição para todos os produtos',
+    category: 'Rastreamento',
+    status: 'Inativo',
+    icon: (
+      <div className="w-9 h-9 rounded-xl bg-blue-600/15 border border-blue-500/25 text-blue-400 flex items-center justify-center">
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+        </svg>
+      </div>
+    ),
+    fields: [
+      { key: 'pixelId', label: 'ID do Pixel Meta (Fallback Global)', placeholder: 'Ex: 123456789012345' },
+      { key: 'apiToken', label: 'Token da API de Conversões (CAPI Access Token)', placeholder: 'EAAG...', type: 'password' },
+      { key: 'testEventCode', label: 'Test Event Code (Opcional — para testar no Events Manager)', placeholder: 'Ex: TEST12345' },
+    ],
+  },
+  {
     id: 'webhook',
     name: 'Webhook',
     description: 'Receba notificações em tempo real (POST JSON) quando uma venda for criada, aprovada ou recusada',
@@ -554,6 +573,30 @@ export default function IntegrationsPage() {
                 </div>
               ))}
             </div>
+
+            {/* Shopify / Landing Page Bridge Snippet inside Meta Modal */}
+            {selectedIntegration.id === 'meta' && (
+              <div className="p-3.5 rounded-xl bg-[#0F0E14] border border-blue-500/25 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-blue-300">
+                    Script para Shopify / Página de Vendas (Forward de fbclid & UTMs)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const snippet = `<script>(function(){try{var p=new URLSearchParams(location.search);var c=function(n){var m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return m?decodeURIComponent(m[1]):''};var fbclid=p.get('fbclid')||'';var fbp=c('_fbp');var fbc=c('_fbc')||(fbclid?'fb.1.'+Date.now()+'.'+fbclid:'');var keys=['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid'];document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href*="/pay/"]'):null;if(!a)return;var u=new URL(a.href,location.origin);keys.forEach(function(k){var v=p.get(k);if(v&&!u.searchParams.get(k))u.searchParams.set(k,v)});if(fbp&&!u.searchParams.get('_fbp'))u.searchParams.set('_fbp',fbp);if(fbc&&!u.searchParams.get('_fbc'))u.searchParams.set('_fbc',fbc);a.href=u.toString()},true);}catch(e){}})();</script>`;
+                      copyToClipboard(snippet, 'shopify_snippet');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-[10px] font-bold cursor-pointer shrink-0"
+                  >
+                    {copiedUrl === 'shopify_snippet' ? 'Copiado!' : 'Copiar Script'}
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                  Se os anúncios apontam primeiro para a sua loja Shopify e só depois para o checkout Otterfy, cole este script no <code className="text-blue-300">&lt;head&gt;</code> do tema Shopify (<code className="text-blue-300">theme.liquid</code>) para repassar <code className="text-blue-300">fbclid</code>, <code className="text-blue-300">_fbp</code>, <code className="text-blue-300">_fbc</code> e UTMs automaticamente.
+                </p>
+              </div>
+            )}
 
             {/* Events Selection for Webhook / n8n */}
             {selectedIntegration.supportsEvents && (

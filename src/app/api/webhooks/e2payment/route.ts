@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import dbStore from '@/lib/store';
-import { dispatchProductWebhook, dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { dispatchProductWebhook } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
 import { e2paymentProvider } from '@/services/payment/e2payment';
 
 /**
@@ -44,16 +45,17 @@ export async function POST(req: Request) {
     const isSuccess = ['SUCCESS', 'COMPLETED', 'PAID', 'APPROVED'].includes(status);
 
     if (isSuccess) {
-      await dbStore.updateOrderTransaction(order.id, {
-        status: 'APPROVED',
-        zenofyTransactionId: transactionId,
-        method: payload.phone?.startsWith('25884') || payload.phone?.startsWith('25885') ? 'MPESA' : 'EMOLA',
-        responsePayload: payload,
-      });
-
-      // Fetch product to trigger tracking
       const product = await dbStore.getProductById(order.productId);
-      await dispatchAllApprovedOrderEvents(product, { ...order, status: 'APPROVED' });
+      const method = payload.phone?.startsWith('25884') || payload.phone?.startsWith('25885') ? 'MPESA' : 'EMOLA';
+      await approveOrderAndDispatch({
+        orderId: order.id,
+        product,
+        transactionId: order.transaction?.id,
+        zenofyTransactionId: transactionId,
+        method,
+        responsePayload: payload,
+        existingOrder: order,
+      });
 
       console.log(`[E2Payment Webhook] Pedido ${order.id} APROVADO via M-Pesa/e-Mola.`);
       return NextResponse.json({ success: true, message: 'Pagamento processado com sucesso.' });

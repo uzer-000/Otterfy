@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { resolveBaseUrl } from '@/lib/ussdPush';
 import { runUssdAutoPushCycle } from '@/lib/ussdAutoPush';
+import { syncPendingOrdersLifecycle } from '@/lib/orderSync';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -29,6 +30,8 @@ async function handle(req: Request) {
     return NextResponse.json({ error: 'Não autorizado.' }, { status: 401 });
   }
   try {
+    // Always reconcile pending orders with Zenofy even if auto-push is disabled or in quiet hours
+    await syncPendingOrdersLifecycle({ force: true });
     const summary = await runUssdAutoPushCycle({ baseUrl: resolveBaseUrl(req), trigger: 'cron' });
     return NextResponse.json({ success: true, run: summary });
   } catch (err) {

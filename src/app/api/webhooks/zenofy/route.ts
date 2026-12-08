@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import dbStore from '@/lib/store';
 import { zenofyProvider } from '@/services/payment/zenofy';
-import { dispatchProductWebhook, dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { dispatchProductWebhook } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
+import { splitUtmAndMetaContext } from '@/lib/metaTracking';
 import { isPendingExpired } from '@/lib/orderLifecycle';
 
 export async function POST(req: Request) {
@@ -148,15 +150,21 @@ export async function POST(req: Request) {
           return NextResponse.json({ received: true, source: 'local_store', note: 'Evento ignorado' });
         }
 
-        await dbStore.updateOrderTransaction(matchedOrder.id, {
-          status: localStatus,
-          zenofyTransactionId: paymentId || checkoutId,
-          responsePayload: payload,
-        });
-
         const prod = await dbStore.getProductById(matchedOrder.productId);
         if (localStatus === 'APPROVED') {
-          await dispatchAllApprovedOrderEvents(prod, { ...matchedOrder, status: 'APPROVED' });
+          await approveOrderAndDispatch({
+            orderId: matchedOrder.id,
+            product: prod,
+            zenofyTransactionId: paymentId || checkoutId,
+            responsePayload: payload,
+            existingOrder: matchedOrder,
+          });
+        } else {
+          await dbStore.updateOrderTransaction(matchedOrder.id, {
+            status: localStatus,
+            zenofyTransactionId: paymentId || checkoutId,
+            responsePayload: payload,
+          });
         }
 
         return NextResponse.json({ received: true, source: 'local_store' });
@@ -209,61 +217,73 @@ export async function POST(req: Request) {
       transaction.method;
 
     if (newStatus) {
-      await prisma.$transaction([
-        prisma.transaction.update({
-          where: { id: transaction.id },
-          data: {
-            status: newStatus,
-            zenofyTransactionId: paymentId || undefined,
-            method: resolvedMethod,
-            responsePayload: payload as object,
-          },
-        }),
-        prisma.order.update({
-          where: { id: transaction.orderId },
-          data: { status: newStatus },
-        }),
-      ]);
-
-      // Also update local store & trigger notifications
-      await dbStore.updateOrderTransaction(transaction.orderId, {
-        status: newStatus,
-        zenofyTransactionId: paymentId || undefined,
-        method: resolvedMethod as any,
-        responsePayload: payload,
-      });
-
       // Load full product (with automation/tracking) from dbStore
       const fullProduct =
         (await dbStore.getProductById(transaction.order.productId)) ||
         (transaction.order?.product as any);
 
-      if (fullProduct && transaction.order) {
-        const fullOrder = {
-          id: transaction.order.id,
-          productId: transaction.order.productId,
-          amount: transaction.order.amount,
-          customerName: transaction.order.customer?.name || 'Cliente',
-          customerPhone: transaction.order.customer?.phone || '',
-          customerEmail: transaction.order.customer?.email || undefined,
-          paymentMethod: resolvedMethod || 'MPESA',
-          hasOrderBump: transaction.order.hasOrderBump || false,
-          orderBumpTitle: transaction.order.orderBumpTitle || undefined,
-          orderBumpAmount: transaction.order.orderBumpAmount || undefined,
-          status: newStatus,
-          createdAt: transaction.order.createdAt.toISOString(),
-        };
+      if (newStatus === 'APPROVED') {
+        await approveOrderAndDispatch({
+          orderId: transaction.orderId,
+          product: fullProduct,
+          transactionId: transaction.id,
+          zenofyTransactionId: paymentId || undefined,
+          method: (resolvedMethod as 'MPESA' | 'EMOLA' | undefined) || undefined,
+          responsePayload: payload,
+        });
+      } else {
+        await prisma.$transaction([
+          prisma.transaction.update({
+            where: { id: transaction.id },
+            data: {
+              status: newStatus,
+              zenofyTransactionId: paymentId || undefined,
+              method: resolvedMethod,
+              responsePayload: payload as object,
+            },
+          }),
+          prisma.order.update({
+            where: { id: transaction.orderId },
+            data: { status: newStatus },
+          }),
+        ]);
 
-        if (newStatus === 'APPROVED') {
-          await dispatchAllApprovedOrderEvents(fullProduct, fullOrder);
-        } else if (newStatus === 'REFUNDED' || newStatus === 'CHARGEBACK') {
-          await Promise.allSettled([
-            dispatchProductWebhook(fullProduct, 'order.refunded', fullOrder),
-          ]);
-        } else if (newStatus === 'DECLINED') {
-          await Promise.allSettled([
-            dispatchProductWebhook(fullProduct, 'order.declined', fullOrder),
-          ]);
+        // Also update local store & trigger notifications
+        await dbStore.updateOrderTransaction(transaction.orderId, {
+          status: newStatus,
+          zenofyTransactionId: paymentId || undefined,
+          method: resolvedMethod as any,
+          responsePayload: payload,
+        });
+
+        if (fullProduct && transaction.order) {
+          const { utmParams, trackingContext } = splitUtmAndMetaContext(transaction.order.utmParams);
+          const fullOrder = {
+            id: transaction.order.id,
+            productId: transaction.order.productId,
+            amount: transaction.order.amount,
+            customerName: transaction.order.customer?.name || 'Cliente',
+            customerPhone: transaction.order.customer?.phone || '',
+            customerEmail: transaction.order.customer?.email || undefined,
+            paymentMethod: resolvedMethod || 'MPESA',
+            hasOrderBump: transaction.order.hasOrderBump || false,
+            orderBumpTitle: transaction.order.orderBumpTitle || undefined,
+            orderBumpAmount: transaction.order.orderBumpAmount || undefined,
+            utmParams,
+            trackingContext,
+            status: newStatus,
+            createdAt: transaction.order.createdAt.toISOString(),
+          };
+
+          if (newStatus === 'REFUNDED' || newStatus === 'CHARGEBACK') {
+            await Promise.allSettled([
+              dispatchProductWebhook(fullProduct, 'order.refunded', fullOrder),
+            ]);
+          } else if (newStatus === 'DECLINED') {
+            await Promise.allSettled([
+              dispatchProductWebhook(fullProduct, 'order.declined', fullOrder),
+            ]);
+          }
         }
       }
     } else {

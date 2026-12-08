@@ -2,6 +2,11 @@ import crypto from 'crypto';
 import webpush from 'web-push';
 import { formatSaleNotificationMessage, SALE_NOTIFICATION_TITLE } from '@/lib/utils';
 import {
+  buildFbcFromFbclid,
+  splitUtmAndMetaContext,
+  type MetaTrackingContext,
+} from '@/lib/metaTracking';
+import {
   getAllIntegrationsAsync,
   addWebhookLog,
   getPushSubscriptions,
@@ -41,6 +46,7 @@ interface TrackingProduct {
   tracking?: {
     metaPixelId?: string;
     metaApiToken?: string;
+    metaTestEventCode?: string;
     tiktokPixelId?: string;
     tiktokAccessToken?: string;
     utmifyPixelId?: string;
@@ -73,6 +79,7 @@ export interface OrderData {
     content?: string;
     term?: string;
   };
+  trackingContext?: MetaTrackingContext;
   [key: string]: any;
 }
 
@@ -81,6 +88,23 @@ const dispatchedOrderEvents = new Set<string>();
 
 function sha256(val: string): string {
   return crypto.createHash('sha256').update(val.trim().toLowerCase()).digest('hex');
+}
+
+function normalizeMetaName(val: string): string {
+  return val
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function isUsableClientIp(ip?: string): boolean {
+  if (!ip) return false;
+  const trimmed = ip.trim();
+  if (!trimmed || trimmed === 'unknown' || trimmed === '127.0.0.1' || trimmed === '::1') {
+    return false;
+  }
+  return true;
 }
 
 function hmacSha256(secret: string, body: string): string {
@@ -93,6 +117,7 @@ export function buildWebhookPayload(
   order: OrderData
 ) {
   const numAmount = Number(order.amount) || 0;
+  const cleanUtm = splitUtmAndMetaContext(order.utmParams).utmParams || {};
   const formattedAmt = new Intl.NumberFormat('pt-MZ', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -126,7 +151,7 @@ export function buildWebhookPayload(
         phone: order.customerPhone,
         email: order.customerEmail || null,
       },
-      utm: order.utmParams || {},
+      utm: cleanUtm,
       createdAt: order.createdAt || new Date().toISOString(),
     },
   };
@@ -389,6 +414,7 @@ export async function dispatchSaleWebPush(order: OrderData, product?: { id?: str
 
 /**
  * Dispatches server-to-server Meta Conversions API (CAPI) event
+ * with full browser attribution (fbp, fbc/fbclid, clientIp, userAgent, eventSourceUrl, external_id).
  */
 export async function dispatchMetaCapi(
   product: TrackingProduct,
@@ -398,8 +424,32 @@ export async function dispatchMetaCapi(
   userAgent?: string
 ) {
   const tracking = product.tracking || product.checkoutSettings?._tracking;
-  const pixelId = tracking?.metaPixelId?.trim();
-  const token = tracking?.metaApiToken?.trim();
+  let pixelId = tracking?.metaPixelId?.trim() || '';
+  let token = tracking?.metaApiToken?.trim() || '';
+  let testEventCode = tracking?.metaTestEventCode?.trim() || '';
+
+  // Fallback to global Meta integration configured in /dashboard/integrations (or env vars)
+  if (!pixelId || !token) {
+    try {
+      const allIntegs = await getAllIntegrationsAsync();
+      const metaGlobal = allIntegs.find(
+        (i) =>
+          i.id === 'meta' &&
+          (i.status === 'Ativo' || i.fields?.pixelId?.trim() || i.fields?.apiToken?.trim())
+      );
+      if (metaGlobal) {
+        if (!pixelId && metaGlobal.fields?.pixelId?.trim()) {
+          pixelId = metaGlobal.fields.pixelId.trim();
+        }
+        if (!token && metaGlobal.fields?.apiToken?.trim()) {
+          token = metaGlobal.fields.apiToken.trim();
+        }
+        if (!testEventCode && metaGlobal.fields?.testEventCode?.trim()) {
+          testEventCode = metaGlobal.fields.testEventCode.trim();
+        }
+      }
+    } catch {}
+  }
 
   if (!pixelId || !token) return;
 
@@ -407,41 +457,89 @@ export async function dispatchMetaCapi(
   if (dispatchedOrderEvents.has(capiKey)) return;
   dispatchedOrderEvents.add(capiKey);
 
+  const storedContext =
+    order.trackingContext || splitUtmAndMetaContext(order.utmParams).trackingContext;
+  const resolvedIp = isUsableClientIp(clientIp)
+    ? clientIp!.trim()
+    : isUsableClientIp(storedContext?.clientIp)
+    ? storedContext!.clientIp!.trim()
+    : undefined;
+  const resolvedUa =
+    userAgent?.trim() ||
+    storedContext?.userAgent?.trim() ||
+    'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+
   const userData: Record<string, any> = {
-    client_user_agent: userAgent || 'Otterfy/2.0',
+    client_user_agent: resolvedUa,
     country: [sha256('mz')],
   };
 
-  if (clientIp) {
-    userData.client_ip_address = clientIp;
+  if (resolvedIp) {
+    userData.client_ip_address = resolvedIp;
   }
 
-  if (order.customerEmail) {
+  // Browser ID (_fbp) & Click ID (_fbc / fbclid) — MUST NOT be hashed per Meta CAPI spec
+  if (storedContext?.fbp) {
+    userData.fbp = storedContext.fbp;
+  }
+  const orderCreatedMs = order.createdAt ? new Date(order.createdAt).getTime() : Date.now();
+  const resolvedFbc =
+    storedContext?.fbc ||
+    (storedContext?.fbclid
+      ? buildFbcFromFbclid(
+          storedContext.fbclid,
+          Number.isFinite(orderCreatedMs) ? orderCreatedMs : Date.now()
+        )
+      : undefined);
+  if (resolvedFbc) {
+    userData.fbc = resolvedFbc;
+  }
+
+  if (order.customerEmail && order.customerEmail.includes('@')) {
     userData.em = [sha256(order.customerEmail)];
   }
 
   if (order.customerPhone) {
     const digitsOnly = order.customerPhone.replace(/\D/g, '');
-    const e164Digits = digitsOnly.startsWith('258') ? digitsOnly : `258${digitsOnly.slice(-9)}`;
-    userData.ph = [sha256(e164Digits)];
+    if (digitsOnly.length >= 9) {
+      const e164Digits = digitsOnly.startsWith('258') ? digitsOnly : `258${digitsOnly.slice(-9)}`;
+      userData.ph = [sha256(e164Digits)];
+    }
   }
 
   if (order.customerName) {
     const parts = order.customerName.trim().split(/\s+/);
-    if (parts[0]) userData.fn = [sha256(parts[0])];
-    if (parts.length > 1) userData.ln = [sha256(parts[parts.length - 1])];
+    const fnNorm = parts[0] ? normalizeMetaName(parts[0]) : '';
+    const lnNorm = parts.length > 1 ? normalizeMetaName(parts[parts.length - 1]) : '';
+    if (fnNorm) userData.fn = [sha256(fnNorm)];
+    if (lnNorm) userData.ln = [sha256(lnNorm)];
   }
 
-  userData.external_id = [sha256(order.id)];
+  const extIds = Array.from(
+    new Set(
+      [storedContext?.externalId, order.id]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .map((v) => sha256(v))
+    )
+  );
+  if (extIds.length > 0) {
+    userData.external_id = extIds;
+  }
 
   const baseAppUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://otterfy.vercel.app';
-  const payload = {
+  const eventSourceUrl = storedContext?.eventSourceUrl || `${baseAppUrl}/pay/${product.id}`;
+  const resolvedEventId =
+    eventName === 'InitiateCheckout' && storedContext?.initiateCheckoutEventId
+      ? storedContext.initiateCheckoutEventId
+      : `${eventName}_${order.id}`;
+
+  const payload: Record<string, any> = {
     data: [
       {
         event_name: eventName,
         event_time: Math.floor(Date.now() / 1000),
-        event_id: `${eventName}_${order.id}`,
-        event_source_url: `${baseAppUrl}/pay/${product.id}`,
+        event_id: resolvedEventId,
+        event_source_url: eventSourceUrl,
         action_source: 'website',
         user_data: userData,
         custom_data: {
@@ -450,25 +548,57 @@ export async function dispatchMetaCapi(
           content_ids: [product.id],
           content_type: 'product',
           content_name: product.name,
+          num_items: 1,
           order_id: order.id,
         },
       },
     ],
   };
 
+  if (testEventCode) {
+    payload.test_event_code = testEventCode;
+  }
+
+  const startTime = Date.now();
   try {
-    const endpoint = `https://graph.facebook.com/v20.0/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(token)}`;
+    const endpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(token)}`;
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(7000),
     });
 
-    const json = await res.json();
+    const durationMs = Date.now() - startTime;
+    const json = await res.json().catch(() => ({}));
+    const hasMetaError = !res.ok || Boolean(json?.error);
+
     console.log(`[Meta CAPI Dispatch] Pixel ${pixelId} (${eventName}) ->`, json);
+
+    await addWebhookLog({
+      url: `meta-capi://pixel/${pixelId}`,
+      event: `Meta.${eventName}`,
+      orderId: order.id,
+      productName: product.name,
+      status: res.status,
+      ok: !hasMetaError,
+      durationMs,
+      responsePreview: JSON.stringify(json).slice(0, 300),
+      ...(hasMetaError && json?.error?.message ? { error: String(json.error.message).slice(0, 200) } : {}),
+    }).catch(() => {});
   } catch (err: any) {
+    const durationMs = Date.now() - startTime;
     console.warn(`[Meta CAPI Error]:`, err.message);
+    await addWebhookLog({
+      url: `meta-capi://pixel/${pixelId}`,
+      event: `Meta.${eventName}`,
+      orderId: order.id,
+      productName: product.name,
+      status: 0,
+      ok: false,
+      durationMs,
+      error: err?.message || 'Erro de conexão com Meta Graph API',
+    }).catch(() => {});
   }
 }
 
@@ -501,6 +631,7 @@ export async function dispatchUtmifyOrder(
   if (dispatchedOrderEvents.has(utmKey)) return;
   dispatchedOrderEvents.add(utmKey);
 
+  const cleanUtm = splitUtmAndMetaContext(order.utmParams).utmParams;
   const payload = {
     pixel_id: pixelId,
     token: token,
@@ -512,11 +643,11 @@ export async function dispatchUtmifyOrder(
     status: order.status === 'APPROVED' ? 'paid' : 'waiting_payment',
     customer_phone: order.customerPhone,
     customer_email: order.customerEmail || '',
-    utm_source: order.utmParams?.source,
-    utm_medium: order.utmParams?.medium,
-    utm_campaign: order.utmParams?.campaign,
-    utm_content: order.utmParams?.content,
-    utm_term: order.utmParams?.term,
+    utm_source: cleanUtm?.source,
+    utm_medium: cleanUtm?.medium,
+    utm_campaign: cleanUtm?.campaign,
+    utm_content: cleanUtm?.content,
+    utm_term: cleanUtm?.term,
   };
 
   try {

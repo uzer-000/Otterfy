@@ -26,6 +26,7 @@ const updateProductSchema = z.object({
   tracking: z.object({
     metaPixelId: z.string().optional(),
     metaApiToken: z.string().optional(),
+    metaTestEventCode: z.string().optional(),
     tiktokPixelId: z.string().optional(),
     tiktokAccessToken: z.string().optional(),
     googleAnalyticsId: z.string().optional(),

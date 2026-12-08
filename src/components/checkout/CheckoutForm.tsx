@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { formatMZN } from '@/lib/utils';
+import { captureAndGetBrowserAttribution } from '@/lib/metaTracking';
 import { PaymentMethodOptionCard } from '@/components/ui/PaymentMethodBadge';
 import CheckoutUssdPushModal from '@/components/checkout/CheckoutUssdPushModal';
 import { CheckoutSocialProofToast, CheckoutTrustSignals } from '@/components/checkout/CheckoutSocialProof';
@@ -57,7 +58,13 @@ interface Props {
 
 declare global {
   interface Window {
-    fbq?: (...args: unknown[]) => void;
+    fbq?: ((...args: unknown[]) => void) & {
+      callMethod?: (...args: unknown[]) => void;
+      queue?: unknown[];
+      push?: (...args: unknown[]) => void;
+      loaded?: boolean;
+      version?: string;
+    };
   }
 }
 
@@ -206,30 +213,56 @@ export default function CheckoutForm({
   const discountAmount = appliedCoupon ? Math.round((rawSubtotal * appliedCoupon.discountPercent) / 100) : 0;
   const totalCalculatedPrice = Math.max(1, rawSubtotal - discountAmount);
 
-  // UTMs & Affiliate
+  // UTMs & Affiliate & Meta Attribution
   const affiliateRef = searchParams.get('ref') || undefined;
+  const initiateEventIdRef = useRef<string>('');
+  const initiateTrackedRef = useRef(false);
+
   const utmParams = {
-    source: searchParams.get('utm_source') || undefined,
+    source: searchParams.get('utm_source') || searchParams.get('src') || undefined,
     medium: searchParams.get('utm_medium') || undefined,
     campaign: searchParams.get('utm_campaign') || undefined,
     content: searchParams.get('utm_content') || undefined,
     term: searchParams.get('utm_term') || undefined,
   };
 
-  // InitiateCheckout Pixel when buyer opens checkout
+  // Capture attribution (fbclid / _fbc / _fbp / UTMs) & fire InitiateCheckout ONCE on checkout open
   useEffect(() => {
-    try {
+    if (!initiateEventIdRef.current) {
+      initiateEventIdRef.current = `ic_${productId}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+    captureAndGetBrowserAttribution();
+    if (initiateTrackedRef.current) return;
+
+    const tryFireInitiate = () => {
+      if (initiateTrackedRef.current) return true;
       if (typeof window !== 'undefined' && window.fbq) {
-        window.fbq('track', 'InitiateCheckout', {
-          content_name: productName,
-          content_ids: [productId],
-          content_type: 'product',
-          value: totalCalculatedPrice,
-          currency: 'MZN',
-        });
+        initiateTrackedRef.current = true;
+        try {
+          window.fbq(
+            'track',
+            'InitiateCheckout',
+            {
+              content_name: productName,
+              content_ids: [productId],
+              content_type: 'product',
+              value: totalCalculatedPrice,
+              currency: 'MZN',
+              num_items: 1,
+            },
+            { eventID: initiateEventIdRef.current }
+          );
+        } catch {
+          // ignore
+        }
+        return true;
       }
-    } catch {
-      // ignore
+      return false;
+    };
+
+    if (!tryFireInitiate()) {
+      const timer = setTimeout(tryFireInitiate, 450);
+      return () => clearTimeout(timer);
     }
   }, [productName, productId, totalCalculatedPrice]);
 
@@ -274,20 +307,28 @@ export default function CheckoutForm({
 
   const handleUssdSuccess = (orderId: string, redirectUrl?: string) => {
     setIsUssdModalOpen(false);
+    let firedPurchasePixel = false;
     if (typeof window !== 'undefined' && window.fbq) {
       try {
-        window.fbq(
-          'track',
-          'Purchase',
-          {
-            content_name: productName,
-            content_ids: [productId],
-            content_type: 'product',
-            value: totalCalculatedPrice,
-            currency: 'MZN',
-          },
-          { eventID: `Purchase_${orderId}` }
-        );
+        const storageKey = `otterfy_px_purchase_${orderId}`;
+        if (sessionStorage.getItem(storageKey) !== '1') {
+          window.fbq(
+            'track',
+            'Purchase',
+            {
+              content_name: productName,
+              content_ids: [productId],
+              content_type: 'product',
+              value: totalCalculatedPrice,
+              currency: 'MZN',
+              num_items: 1,
+              order_id: orderId,
+            },
+            { eventID: `Purchase_${orderId}` }
+          );
+          sessionStorage.setItem(storageKey, '1');
+          firedPurchasePixel = true;
+        }
       } catch {}
     }
     let safeRedirect: string | undefined;
@@ -306,7 +347,13 @@ export default function CheckoutForm({
     }
 
     if (safeRedirect) {
-      window.location.href = safeRedirect;
+      if (firedPurchasePixel) {
+        setTimeout(() => {
+          window.location.href = safeRedirect!;
+        }, 350);
+      } else {
+        window.location.href = safeRedirect;
+      }
     } else {
       router.push(`/pay/success?ref=${encodeURIComponent(orderId)}`);
     }
@@ -354,6 +401,14 @@ export default function CheckoutForm({
     setErrorMessage('');
 
     const cleanPhone = phone.replace(/\D/g, '');
+    const { utmParams: persistedUtms, trackingContext } = captureAndGetBrowserAttribution();
+    const mergedUtms = {
+      source: utmParams.source || persistedUtms.source,
+      medium: utmParams.medium || persistedUtms.medium,
+      campaign: utmParams.campaign || persistedUtms.campaign,
+      content: utmParams.content || persistedUtms.content,
+      term: utmParams.term || persistedUtms.term,
+    };
 
     try {
       const response = await fetch('/api/checkout', {
@@ -370,7 +425,11 @@ export default function CheckoutForm({
           affiliateRef,
           acceptedTerms: true,
           marketingConsent: true,
-          utmParams,
+          utmParams: mergedUtms,
+          metaContext: {
+            ...trackingContext,
+            initiateCheckoutEventId: initiateEventIdRef.current,
+          },
         }),
       });
 
@@ -392,8 +451,9 @@ export default function CheckoutForm({
         );
       } catch {}
 
-      // Track InitiateCheckout when the payment session starts
-      if (typeof window !== 'undefined' && window.fbq) {
+      // Ensure InitiateCheckout fired at least once if Pixel loaded late
+      if (!initiateTrackedRef.current && typeof window !== 'undefined' && window.fbq) {
+        initiateTrackedRef.current = true;
         try {
           window.fbq(
             'track',
@@ -404,8 +464,9 @@ export default function CheckoutForm({
               content_type: 'product',
               value: totalCalculatedPrice,
               currency: 'MZN',
+              num_items: 1,
             },
-            data.orderId ? { eventID: `InitiateCheckout_${data.orderId}` } : undefined
+            { eventID: initiateEventIdRef.current }
           );
         } catch {}
       }
@@ -444,18 +505,24 @@ export default function CheckoutForm({
       // Track Purchase only when payment is actually APPROVED
       if (data.status === 'APPROVED' && typeof window !== 'undefined' && window.fbq) {
         try {
-          window.fbq(
-            'track',
-            'Purchase',
-            {
-              content_name: productName,
-              content_ids: [productId],
-              content_type: 'product',
-              value: totalCalculatedPrice,
-              currency: 'MZN',
-            },
-            data.orderId ? { eventID: `Purchase_${data.orderId}` } : undefined
-          );
+          const storageKey = `otterfy_px_purchase_${data.orderId}`;
+          if (sessionStorage.getItem(storageKey) !== '1') {
+            window.fbq(
+              'track',
+              'Purchase',
+              {
+                content_name: productName,
+                content_ids: [productId],
+                content_type: 'product',
+                value: totalCalculatedPrice,
+                currency: 'MZN',
+                num_items: 1,
+                order_id: data.orderId,
+              },
+              data.orderId ? { eventID: `Purchase_${data.orderId}` } : undefined
+            );
+            if (data.orderId) sessionStorage.setItem(storageKey, '1');
+          }
         } catch {}
       }
 

@@ -4,8 +4,26 @@ import dbStore from '@/lib/store';
 import { dispatchCheckout } from '@/services/payment/gatewayManager';
 import { dispatchProductWebhook, dispatchMetaCapi, dispatchUtmifyOrder, dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
 import { getZenofyTierByPrice, getZenofyTierById } from '@/lib/zenofyPrices';
-import { DEFAULT_ZENOFY_GATEWAY_PRODUCT_ID } from '@/services/payment/zenofy';
+import { DEFAULT_ZENOFY_GATEWAY_PRODUCT_ID, zenofyProvider } from '@/services/payment/zenofy';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
+import { buildFbcFromFbclid } from '@/lib/metaTracking';
 import { clientIp, enforceRateLimit, rateLimitResponse } from '@/lib/security';
+
+function parseCookieValue(cookieHeader: string | null, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim()) || undefined;
+      } catch {
+        return part.slice(idx + 1).trim() || undefined;
+      }
+    }
+  }
+  return undefined;
+}
 
 export const maxDuration = 60;
 
@@ -38,6 +56,14 @@ const checkoutSchema = z.object({
     campaign: z.string().optional(),
     content: z.string().optional(),
     term: z.string().optional(),
+  }).optional(),
+  metaContext: z.object({
+    fbp: z.string().optional(),
+    fbc: z.string().optional(),
+    fbclid: z.string().optional(),
+    externalId: z.string().optional(),
+    eventSourceUrl: z.string().optional(),
+    initiateCheckoutEventId: z.string().optional(),
   }).optional(),
 });
 
@@ -74,7 +100,29 @@ export async function POST(req: Request) {
       discountPercent: clientDiscountPercent,
       marketingConsent = true,
       utmParams,
+      metaContext,
     } = result.data;
+
+    const reqIp = clientIp(req);
+    const reqUa = req.headers.get('user-agent') || undefined;
+    const cookieHeader = req.headers.get('cookie');
+    const cookieFbp = parseCookieValue(cookieHeader, '_fbp');
+    const cookieFbc = parseCookieValue(cookieHeader, '_fbc');
+    const resolvedFbclid = metaContext?.fbclid;
+    const resolvedFbc =
+      metaContext?.fbc ||
+      cookieFbc ||
+      (resolvedFbclid ? buildFbcFromFbclid(resolvedFbclid) : undefined);
+    const trackingContext = {
+      fbp: metaContext?.fbp || cookieFbp,
+      fbc: resolvedFbc,
+      fbclid: resolvedFbclid,
+      externalId: metaContext?.externalId,
+      eventSourceUrl: metaContext?.eventSourceUrl || req.headers.get('referer') || undefined,
+      initiateCheckoutEventId: metaContext?.initiateCheckoutEventId,
+      clientIp: reqIp,
+      userAgent: reqUa,
+    };
 
     // Detect payment method: explicitly selected or automatically inferred from Mozambique operator prefix (86/87 = Movitel e-Mola)
     const cleanPhoneDigits = customerPhone.replace(/\D/g, '').slice(-9);
@@ -199,6 +247,7 @@ export async function POST(req: Request) {
         orderBumpAmount: resolvedHasOrderBump ? resolvedBumpAmount : undefined,
         affiliateRef,
         utmParams,
+        trackingContext,
       }),
       dispatchCheckout({
         orderId,
@@ -258,9 +307,6 @@ export async function POST(req: Request) {
         status: 'APPROVED',
       });
     } else {
-      const reqIp = clientIp(req);
-      const reqUa = req.headers.get('user-agent') || undefined;
-
       try {
         await dbStore.updateOrderTransaction(order.id, {
           zenofyCheckoutId: dispatchResult.transactionId,
@@ -279,6 +325,23 @@ export async function POST(req: Request) {
             dispatchUtmifyOrder(product, { ...order, status: 'PENDING' }),
           ];
           await Promise.allSettled(pendingTasks);
+
+          // Follow-up reconciliation for redirect checkouts in case buyer closes browser before webhook/redirect
+          if (dispatchResult.gatewayId === 'zenofy' && dispatchResult.transactionId) {
+            await new Promise((r) => setTimeout(r, 22_000));
+            const latest = await dbStore.getOrderById(order.id).catch(() => null);
+            if (latest && latest.status === 'PENDING') {
+              const check = await zenofyProvider.getOrderStatus(dispatchResult.transactionId).catch(() => null);
+              if (check?.status === 'PAID') {
+                await approveOrderAndDispatch({
+                  orderId: order.id,
+                  product,
+                  transactionId: latest.transaction?.id,
+                  existingOrder: latest,
+                });
+              }
+            }
+          }
         } catch (err) {
           console.error('[checkout] error dispatching pending tracking events:', err);
         }

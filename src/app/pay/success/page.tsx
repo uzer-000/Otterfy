@@ -2,9 +2,10 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import dbStore from '@/lib/store';
-import prisma from '@/lib/prisma';
 import { zenofyProvider } from '@/services/payment/zenofy';
-import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
+import { resolveProductTrackingIds } from '@/services/tracking/webhookConfig';
+import SuccessTrackingPixel from '@/components/checkout/SuccessTrackingPixel';
 import { formatMZN } from '@/lib/utils';
 import { LegalFooter } from '@/components/legal/LegalFooter';
 import { BUSINESS_INFO } from '@/lib/legal';
@@ -64,14 +65,14 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
     try {
       const zStatus = await zenofyProvider.getOrderStatus(order.transaction.zenofyCheckoutId);
       if (zStatus.status === 'PAID') {
-        order.status = 'APPROVED';
-        await prisma.$transaction([
-          prisma.order.update({ where: { id: order.id }, data: { status: 'APPROVED' } }),
-          prisma.transaction.update({ where: { id: order.transaction.id }, data: { status: 'APPROVED' } }),
-        ]).catch(() => {});
-        await dbStore.updateOrderTransaction(order.id, { status: 'APPROVED' }).catch(() => {});
         const prod = await dbStore.getProductById(order.productId);
-        await dispatchAllApprovedOrderEvents(prod, { ...order, status: 'APPROVED' });
+        const approved = await approveOrderAndDispatch({
+          orderId: order.id,
+          product: prod,
+          transactionId: order.transaction.id,
+          existingOrder: order,
+        });
+        order = approved.order || { ...order, status: 'APPROVED' };
       }
     } catch {}
   }
@@ -103,6 +104,24 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
 
   const fullProduct = (await dbStore.getProductById(order.productId)) || order.product;
   const product = fullProduct;
+  const { metaPixelId, utmifyPixelId } = await resolveProductTrackingIds(product);
+
+  const phoneDigits = (order.customerPhone || '').replace(/\D/g, '');
+  const e164Phone = phoneDigits
+    ? phoneDigits.startsWith('258')
+      ? phoneDigits
+      : `258${phoneDigits.slice(-9)}`
+    : undefined;
+  const nameParts = (order.customerName || '').trim().split(/\s+/);
+  const advancedMatching = {
+    ...(order.customerEmail && order.customerEmail.includes('@')
+      ? { em: order.customerEmail.trim().toLowerCase() }
+      : {}),
+    ...(e164Phone ? { ph: e164Phone } : {}),
+    ...(nameParts[0] ? { fn: nameParts[0].toLowerCase() } : {}),
+    ...(nameParts.length > 1 ? { ln: nameParts[nameParts.length - 1].toLowerCase() } : {}),
+    country: 'mz',
+  };
 
   // Redirecionamento automático para Upsell se configurado no produto
   const configuredUpsellUrl =
@@ -110,8 +129,31 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
     product?.checkoutSettings?.upsellUrl?.trim() ||
     '';
   const upsellUrl = safeHttpsUrl(configuredUpsellUrl);
-  if (upsellUrl) {
+  if (upsellUrl && !metaPixelId) {
     redirect(upsellUrl);
+  }
+  if (upsellUrl && metaPixelId) {
+    return (
+      <div className="bg-white border border-gray-100 rounded-3xl p-8 max-w-md w-full mx-auto text-center space-y-4 shadow-xl text-gray-900">
+        <SuccessTrackingPixel
+          metaPixelId={metaPixelId}
+          utmifyPixelId={utmifyPixelId}
+          orderId={order.id}
+          productId={order.productId}
+          productName={product?.name || 'Produto Otterfy'}
+          amount={order.amount}
+          advancedMatching={advancedMatching}
+          redirectUrl={upsellUrl}
+        />
+        <div className="w-14 h-14 bg-emerald-50 border border-emerald-200 text-[#059669] rounded-full flex items-center justify-center mx-auto">
+          <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <h1 className="text-xl font-black text-gray-900">Pagamento Confirmado!</h1>
+        <p className="text-xs text-gray-600">A preparar a sua oferta especial...</p>
+      </div>
+    );
   }
 
   const transaction = order.transaction;
@@ -123,6 +165,15 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
 
   return (
     <div className="w-full max-w-xl mx-auto space-y-6">
+      <SuccessTrackingPixel
+        metaPixelId={metaPixelId}
+        utmifyPixelId={utmifyPixelId}
+        orderId={order.id}
+        productId={order.productId}
+        productName={product?.name || 'Produto Otterfy'}
+        amount={order.amount}
+        advancedMatching={advancedMatching}
+      />
       {/* Brand Header */}
       <div className="flex items-center justify-center gap-2 mb-2">
         <div className="relative w-8 h-8 flex items-center justify-center shrink-0">

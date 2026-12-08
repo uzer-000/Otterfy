@@ -1,7 +1,8 @@
 import prisma from '@/lib/prisma';
 import dbStore from '@/lib/store';
 import { zenofyProvider } from '@/services/payment/zenofy';
-import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
+import { splitUtmAndMetaContext } from '@/lib/metaTracking';
 import {
   PENDING_MAX_AGE_MS,
   USSD_RETRY_GRACE_MS,
@@ -117,25 +118,30 @@ export async function syncPendingOrdersLifecycle(options?: { force?: boolean }) 
 
             const zStatus = await zenofyProvider.getOrderStatus(checkoutId);
             if (zStatus.status === 'PAID') {
-              await persistOrderStatus(po.id, po.transaction?.id, 'APPROVED');
-
               const product = await dbStore.getProductById(po.productId);
-              await dispatchAllApprovedOrderEvents(product, {
-                id: po.id,
-                productId: po.productId,
-                customerId: po.customerId,
-                customerName: po.customer.name,
-                customerPhone: po.customer.phone,
-                customerEmail: po.customer.email,
-                amount: po.amount,
-                status: 'APPROVED',
-                hasOrderBump: po.hasOrderBump || false,
-                orderBumpTitle: po.orderBumpTitle || undefined,
-                orderBumpAmount: po.orderBumpAmount ? Number(po.orderBumpAmount) : undefined,
-                affiliateRef: po.affiliateRef || undefined,
-                utmParams: (po.utmParams as Record<string, string | undefined> | null) || undefined,
-                createdAt: po.createdAt.toISOString(),
-                updatedAt: po.updatedAt.toISOString(),
+              const { utmParams, trackingContext } = splitUtmAndMetaContext(po.utmParams);
+              await approveOrderAndDispatch({
+                orderId: po.id,
+                product,
+                transactionId: po.transaction?.id,
+                existingOrder: {
+                  id: po.id,
+                  productId: po.productId,
+                  customerId: po.customerId,
+                  customerName: po.customer.name,
+                  customerPhone: po.customer.phone,
+                  customerEmail: po.customer.email,
+                  amount: po.amount,
+                  status: 'PENDING',
+                  hasOrderBump: po.hasOrderBump || false,
+                  orderBumpTitle: po.orderBumpTitle || undefined,
+                  orderBumpAmount: po.orderBumpAmount ? Number(po.orderBumpAmount) : undefined,
+                  affiliateRef: po.affiliateRef || undefined,
+                  utmParams,
+                  trackingContext,
+                  createdAt: po.createdAt.toISOString(),
+                  updatedAt: po.updatedAt.toISOString(),
+                },
               });
               return;
             }

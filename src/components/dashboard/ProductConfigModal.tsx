@@ -11,6 +11,7 @@ export interface ProductConfigData {
   tracking?: {
     metaPixelId?: string;
     metaApiToken?: string;
+    metaTestEventCode?: string;
     tiktokPixelId?: string;
     tiktokAccessToken?: string;
     googleAnalyticsId?: string;
@@ -117,6 +118,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
   // Form states initialized from product
   const [metaPixelId, setMetaPixelId] = useState('');
   const [metaApiToken, setMetaApiToken] = useState('');
+  const [metaTestEventCode, setMetaTestEventCode] = useState('');
   const [tiktokPixelId, setTiktokPixelId] = useState('');
   const [tiktokAccessToken, setTiktokAccessToken] = useState('');
   const [gaId, setGaId] = useState('');
@@ -164,6 +166,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
     if (product) {
       setMetaPixelId(product.tracking?.metaPixelId || '');
       setMetaApiToken(product.tracking?.metaApiToken || '');
+      setMetaTestEventCode((product.tracking as any)?.metaTestEventCode || '');
       setTiktokPixelId(product.tracking?.tiktokPixelId || '');
       setTiktokAccessToken(product.tracking?.tiktokAccessToken || '');
       setGaId(product.tracking?.googleAnalyticsId || '');
@@ -281,6 +284,7 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
         tracking: {
           metaPixelId,
           metaApiToken,
+          metaTestEventCode,
           tiktokPixelId,
           tiktokAccessToken,
           googleAnalyticsId: gaId,
@@ -738,6 +742,19 @@ export default function ProductConfigModal({ product, isOpen, onClose, onSaved, 
                     placeholder="EAAG... (Gera atribuição precisa mesmo com bloqueadores de anúncio)"
                     className="w-full bg-[#0F0E14] border border-[#1E1B26] focus:border-violet-500 rounded-xl px-3 py-2.5 text-[#F8FAFC] font-mono text-[11px] focus:outline-none"
                   />
+                </div>
+                <div>
+                  <label className="block text-[#F8FAFC] font-semibold mb-1">Test Event Code (Opcional)</label>
+                  <input
+                    type="text"
+                    value={metaTestEventCode}
+                    onChange={(e) => setMetaTestEventCode(e.target.value)}
+                    placeholder="Ex: TEST12345 (para validar no Gerenciador de Eventos)"
+                    className="w-full bg-[#0F0E14] border border-[#1E1B26] focus:border-violet-500 rounded-xl px-3 py-2.5 text-[#F8FAFC] font-mono focus:outline-none"
+                  />
+                  <p className="text-[11px] text-[#64748B] mt-1">
+                    Remova após testar. Também pode configurar um Pixel/CAPI global em Webhooks &amp; Integrações.
+                  </p>
                 </div>
               </div>
             )}

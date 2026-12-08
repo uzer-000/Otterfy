@@ -222,6 +222,8 @@ export const zenofyProvider = {
           payment_methods: ['mpesa', 'emola'],
           success_url: successRedirectUrl,
           cancel_url: cancelRedirectUrl,
+          webhookUrl,
+          webhook_url: webhookUrl,
         }),
         signal: AbortSignal.timeout(6000),
       });

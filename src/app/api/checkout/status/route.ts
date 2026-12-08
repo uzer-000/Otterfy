@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import dbStore from '@/lib/store';
 import { zenofyProvider } from '@/services/payment/zenofy';
-import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
 import { clientIp, enforceRateLimit, rateLimitResponse } from '@/lib/security';
 import { isPendingExpired, USSD_RETRY_GRACE_MS } from '@/lib/orderLifecycle';
 
@@ -39,24 +39,12 @@ export async function GET(req: Request) {
         const zenofyStatus = await zenofyProvider.getOrderStatus(transaction.zenofyCheckoutId);
 
         if (zenofyStatus.status === 'PAID') {
-          await dbStore.updateOrderTransaction(order.id, {
-            status: 'APPROVED',
+          await approveOrderAndDispatch({
+            orderId: order.id,
+            product,
+            transactionId: transaction.id,
+            existingOrder: order,
           });
-
-          try {
-            await prisma.$transaction([
-              prisma.order.update({
-                where: { id: order.id },
-                data: { status: 'APPROVED' },
-              }),
-              prisma.transaction.update({
-                where: { id: transaction.id },
-                data: { status: 'APPROVED' },
-              }),
-            ]);
-          } catch {}
-
-          await dispatchAllApprovedOrderEvents(product, { ...order, status: 'APPROVED' });
 
           return NextResponse.json({
             status: 'APPROVED',

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import dbStore from '@/lib/store';
 import { escalepayProvider } from '@/services/payment/escalepay';
-import { dispatchProductWebhook, dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { dispatchProductWebhook } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
 
 /**
  * EscalePay Webhook Handler
@@ -46,15 +47,17 @@ export async function POST(req: Request) {
     const isPaid = event === 'transaction.paid' || data.status === 'PAID' || data.status === 'APPROVED';
 
     if (isPaid) {
-      await dbStore.updateOrderTransaction(order.id, {
-        status: 'APPROVED',
-        zenofyTransactionId: transactionId,
-        method: data.payment_method?.toUpperCase() === 'MPESA' ? 'MPESA' : 'EMOLA',
-        responsePayload: payload,
-      });
-
       const product = await dbStore.getProductById(order.productId);
-      await dispatchAllApprovedOrderEvents(product, { ...order, status: 'APPROVED' });
+      const method = data.payment_method?.toUpperCase() === 'MPESA' ? 'MPESA' : 'EMOLA';
+      await approveOrderAndDispatch({
+        orderId: order.id,
+        product,
+        transactionId: order.transaction?.id,
+        zenofyTransactionId: transactionId,
+        method,
+        responsePayload: payload,
+        existingOrder: order,
+      });
 
       console.log(`[EscalePay Webhook] Pedido ${order.id} APROVADO.`);
       return NextResponse.json({ success: true, message: 'Pagamento aprovado.' });

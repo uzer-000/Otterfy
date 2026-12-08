@@ -2,6 +2,33 @@ import fs from 'fs';
 import path from 'path';
 import prisma from './prisma';
 import { getMozambiqueDate, createMozambiqueDateUtc } from './utils';
+import {
+  buildStoredUtmPayload,
+  splitUtmAndMetaContext,
+  type MetaTrackingContext,
+} from './metaTracking';
+
+function mergeNonEmptyRecord<T extends Record<string, any>>(
+  localObj?: T | null,
+  dbObj?: T | null
+): T | undefined {
+  const merged: Record<string, any> = {};
+  if (localObj && typeof localObj === 'object') {
+    for (const [k, v] of Object.entries(localObj)) {
+      if (v !== undefined && v !== null && v !== '') {
+        merged[k] = v;
+      }
+    }
+  }
+  if (dbObj && typeof dbObj === 'object') {
+    for (const [k, v] of Object.entries(dbObj)) {
+      if (v !== undefined && v !== null && v !== '') {
+        merged[k] = v;
+      }
+    }
+  }
+  return Object.keys(merged).length > 0 ? (merged as T) : undefined;
+}
 
 export interface ProductItem {
   id: string;
@@ -24,6 +51,7 @@ export interface ProductItem {
   tracking?: {
     metaPixelId?: string;
     metaApiToken?: string;
+    metaTestEventCode?: string;
     tiktokPixelId?: string;
     tiktokAccessToken?: string;
     googleAnalyticsId?: string;
@@ -118,6 +146,7 @@ export interface OrderItem {
     content?: string;
     term?: string;
   };
+  trackingContext?: MetaTrackingContext;
 }
 
 interface StoreData {
@@ -212,9 +241,9 @@ export const dbStore = {
           contentUrl: (p as any).contentUrl || localMatch?.contentUrl,
           materials: ((p as any).materials as any) || localMatch?.materials,
           zenofyProductId: zenId || null,
-          tracking: localMatch?.tracking || ((p as any).checkoutSettings as any)?._tracking,
+          tracking: mergeNonEmptyRecord(localMatch?.tracking, ((p as any).checkoutSettings as any)?._tracking),
           checkoutSettings: ((p as any).checkoutSettings as any) || localMatch?.checkoutSettings,
-          automation: localMatch?.automation || ((p as any).checkoutSettings as any)?._automation,
+          automation: mergeNonEmptyRecord(localMatch?.automation, ((p as any).checkoutSettings as any)?._automation),
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
         };
@@ -308,9 +337,9 @@ export const dbStore = {
           contentUrl: (p as any).contentUrl || localMatch?.contentUrl,
           materials: ((p as any).materials as any) || localMatch?.materials,
           zenofyProductId: zenId || null,
-          tracking: localMatch?.tracking || ((p as any).checkoutSettings as any)?._tracking,
+          tracking: mergeNonEmptyRecord(localMatch?.tracking, ((p as any).checkoutSettings as any)?._tracking),
           checkoutSettings: ((p as any).checkoutSettings as any) || localMatch?.checkoutSettings,
-          automation: localMatch?.automation || ((p as any).checkoutSettings as any)?._automation,
+          automation: mergeNonEmptyRecord(localMatch?.automation, ((p as any).checkoutSettings as any)?._automation),
           createdAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
         };
@@ -651,6 +680,7 @@ export const dbStore = {
         const phoneDigits = (o.customer?.phone || '').replace(/\D/g, '').slice(-9);
         const isEmola = rawMethod.includes('EMOLA') || phoneDigits.startsWith('86') || phoneDigits.startsWith('87');
         const resolvedMethod = isEmola ? 'EMOLA' : (rawMethod || 'MPESA');
+        const { utmParams, trackingContext } = splitUtmAndMetaContext(o.utmParams);
 
         return {
           id: o.id,
@@ -665,7 +695,8 @@ export const dbStore = {
           orderBumpTitle: o.orderBumpTitle || undefined,
           orderBumpAmount: o.orderBumpAmount || undefined,
           affiliateRef: o.affiliateRef || undefined,
-          utmParams: (o.utmParams as any) || undefined,
+          utmParams,
+          trackingContext,
           createdAt: o.createdAt.toISOString(),
           updatedAt: o.updatedAt.toISOString(),
           product: {
@@ -730,6 +761,7 @@ export const dbStore = {
         const phoneDigits = (o.customer?.phone || '').replace(/\D/g, '').slice(-9);
         const isEmola = rawMethod.includes('EMOLA') || phoneDigits.startsWith('86') || phoneDigits.startsWith('87');
         const resolvedMethod = isEmola ? 'EMOLA' : (rawMethod || 'MPESA');
+        const { utmParams, trackingContext } = splitUtmAndMetaContext(o.utmParams);
 
         return {
           id: o.id,
@@ -744,7 +776,8 @@ export const dbStore = {
           orderBumpTitle: o.orderBumpTitle || undefined,
           orderBumpAmount: o.orderBumpAmount || undefined,
           affiliateRef: o.affiliateRef || undefined,
-          utmParams: (o.utmParams as any) || undefined,
+          utmParams,
+          trackingContext,
           createdAt: o.createdAt.toISOString(),
           updatedAt: o.updatedAt.toISOString(),
           product: {
@@ -799,8 +832,10 @@ export const dbStore = {
       content?: string;
       term?: string;
     };
+    trackingContext?: MetaTrackingContext;
   }): Promise<OrderItem> {
     const orderId = data.id || `OTF-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    const storedUtmJson = buildStoredUtmPayload(data.utmParams, data.trackingContext);
 
     try {
       const customer = await prisma.customer.upsert({
@@ -827,7 +862,7 @@ export const dbStore = {
           orderBumpTitle: data.orderBumpTitle || null,
           orderBumpAmount: data.orderBumpAmount || null,
           affiliateRef: data.affiliateRef || null,
-          utmParams: (data.utmParams as any) || null,
+          utmParams: (storedUtmJson as any) || null,
           transaction: {
             create: {
               status: 'PENDING',
@@ -887,6 +922,7 @@ export const dbStore = {
         orderBumpAmount: data.orderBumpAmount,
         affiliateRef: data.affiliateRef,
         utmParams: data.utmParams,
+        trackingContext: data.trackingContext,
         transaction: order.transaction ? {
           id: order.transaction.id,
           method: order.transaction.method as any,
@@ -910,6 +946,7 @@ export const dbStore = {
         orderBumpAmount: data.orderBumpAmount,
         affiliateRef: data.affiliateRef,
         utmParams: data.utmParams,
+        trackingContext: data.trackingContext,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         transaction: {

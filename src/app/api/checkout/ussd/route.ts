@@ -1,8 +1,7 @@
-import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { NextResponse, after } from 'next/server';
 import dbStore from '@/lib/store';
 import { zenofyProvider } from '@/services/payment/zenofy';
-import { dispatchAllApprovedOrderEvents } from '@/services/tracking/dispatcher';
+import { approveOrderAndDispatch } from '@/lib/orderApproval';
 import { clientIp, enforceRateLimit, rateLimitResponse } from '@/lib/security';
 
 export const maxDuration = 60;
@@ -79,28 +78,12 @@ export async function POST(req: Request) {
     }
 
     if (isPaid) {
-      await dbStore.updateOrderTransaction(order.id, {
-        status: 'APPROVED',
+      await approveOrderAndDispatch({
+        orderId: order.id,
+        product,
+        transactionId: order.transaction?.id,
+        existingOrder: order,
       });
-
-      if (order.transaction?.id) {
-        try {
-          await prisma.$transaction([
-            prisma.order.update({
-              where: { id: order.id },
-              data: { status: 'APPROVED' },
-            }),
-            prisma.transaction.update({
-              where: { id: order.transaction.id },
-              data: { status: 'APPROVED' },
-            }),
-          ]);
-        } catch {
-          // ignore if local fallback order
-        }
-      }
-
-      await dispatchAllApprovedOrderEvents(product, { ...order, status: 'APPROVED' });
 
       return NextResponse.json({
         success: true,
@@ -109,6 +92,30 @@ export async function POST(req: Request) {
         upsellUrl: configuredUpsellUrl,
       });
     }
+
+    // Background follow-up checks so even if the buyer closes the tab after entering PIN,
+    // the sale is approved, pinged via Web Push, and sent to Meta CAPI within seconds.
+    after(async () => {
+      try {
+        for (const delayMs of [10_000, 14_000]) {
+          await new Promise((r) => setTimeout(r, delayMs));
+          const latest = await dbStore.getOrderById(order.id).catch(() => null);
+          if (!latest || latest.status !== 'PENDING') break;
+          const check = await zenofyProvider.getOrderStatus(zenofyCheckoutId).catch(() => null);
+          if (check?.status === 'PAID') {
+            await approveOrderAndDispatch({
+              orderId: order.id,
+              product,
+              transactionId: latest.transaction?.id,
+              existingOrder: latest,
+            });
+            break;
+          }
+        }
+      } catch (err) {
+        console.warn('[USSD background check warning]:', err);
+      }
+    });
 
     return NextResponse.json({
       success: false,
