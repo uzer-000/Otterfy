@@ -18,7 +18,7 @@ export default async function CheckoutPage({ params }: PageProps) {
   const rawId = resolvedParams?.productId || '';
   const cleanProductId = decodeURIComponent(rawId).trim();
 
-  let product = await dbStore.getProductById(cleanProductId);
+  let product = await dbStore.getCheckoutProductById(cleanProductId);
 
   // If testing with 'demo'
   if (!product && cleanProductId.toLowerCase() === 'demo') {
@@ -68,17 +68,23 @@ export default async function CheckoutPage({ params }: PageProps) {
     );
   }
 
-  const hasBumpSettings =
-    Boolean(product.checkoutSettings?.extraOffers?.length) ||
-    Boolean(product.checkoutSettings?.orderBump?.enabled);
+  const missingBumpIds: string[] = [];
+  if (product.checkoutSettings?.extraOffers?.length) {
+    for (const o of product.checkoutSettings.extraOffers) {
+      if (!o.imageUrl && o.productId) missingBumpIds.push(o.productId);
+    }
+  } else if (product.checkoutSettings?.orderBump?.enabled && !product.checkoutSettings.orderBump.imageUrl && product.checkoutSettings.orderBump.productId) {
+    missingBumpIds.push(product.checkoutSettings.orderBump.productId);
+  }
 
-  const catalogProducts = hasBumpSettings ? await dbStore.getProducts() : [];
+  const [catalogProducts, { metaPixelId, utmifyPixelId }] = await Promise.all([
+    missingBumpIds.length > 0 ? dbStore.getBumpImagesByIds(missingBumpIds) : Promise.resolve([]),
+    resolveProductTrackingIds(product),
+  ]);
   const enrichedCheckoutSettings = enrichCheckoutSettingsWithBumpImages(
     product.checkoutSettings,
     catalogProducts
   );
-
-  const { metaPixelId, utmifyPixelId } = await resolveProductTrackingIds(product);
 
   const bannerUrl = product.checkoutSettings?.customCheckout?.bannerUrl;
   // Opt-in only: do not display countdown timer unless explicitly enabled by seller
@@ -107,14 +113,17 @@ export default async function CheckoutPage({ params }: PageProps) {
           />
         )}
 
-        <div className="w-full max-w-[500px] py-6 sm:py-9 px-4 space-y-5">
+        <div className="w-full max-w-[480px] py-3 sm:py-8 px-3 sm:px-4 space-y-3.5 sm:space-y-5">
           {/* Custom Banner if configured */}
           {bannerUrl && (
-            <div className="w-full rounded-2xl overflow-hidden border border-gray-200/80 shadow-sm bg-white animate-fadeIn">
+            <div className="w-full rounded-2xl overflow-hidden border border-gray-200/80 shadow-sm bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={bannerUrl}
                 alt={`Banner de apresentação: ${product.name}`}
-                className="w-full h-auto max-h-48 sm:max-h-60 object-cover"
+                decoding="async"
+                fetchPriority="high"
+                className="w-full h-auto max-h-44 sm:max-h-56 object-cover"
               />
             </div>
           )}

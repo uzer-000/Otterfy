@@ -63,9 +63,9 @@ export default function WeeklySalesBarChart({
         </div>
       </div>
 
-      <div key={animationKey} className="h-[210px] sm:h-[250px] md:h-[280px] w-full min-w-0 otter-chart-animate relative">
+      <div key={animationKey} className="h-[210px] sm:h-[250px] md:h-[280px] w-full min-w-0 otter-chart-animate relative outline-none">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
-          <BarChart data={chartData} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
+          <BarChart data={chartData} accessibilityLayer={false} style={{ outline: 'none' }} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
             <defs>
               <linearGradient id="barPurpleGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#8B5CF6" stopOpacity={1} />

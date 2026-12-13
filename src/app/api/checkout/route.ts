@@ -130,7 +130,7 @@ export async function POST(req: Request) {
     const resolvedPaymentMethod: 'MPESA' | 'EMOLA' =
       paymentMethod === 'EMOLA' || isEmolaPhone ? 'EMOLA' : 'MPESA';
 
-    let product = await dbStore.getProductById(productId);
+    let product = await dbStore.getCheckoutProductById(productId);
     if (!product && productId.toLowerCase() === 'demo') {
       product = {
         id: 'demo',
@@ -308,7 +308,7 @@ export async function POST(req: Request) {
       });
     } else {
       try {
-        await dbStore.updateOrderTransaction(order.id, {
+        await dbStore.attachGatewaySession(order.id, {
           zenofyCheckoutId: dispatchResult.transactionId,
           zenofyCheckoutUrl: dispatchResult.checkoutUrl,
           method: resolvedPaymentMethod,

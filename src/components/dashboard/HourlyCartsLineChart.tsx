@@ -507,9 +507,9 @@ export default function HourlyCartsLineChart({
       </div>
 
       {/* Long Chart Container */}
-      <div key={localAnimKey} className="h-[230px] sm:h-[260px] md:h-[300px] w-full min-w-0 otter-chart-animate otter-line-chart">
+      <div key={localAnimKey} className="h-[230px] sm:h-[260px] md:h-[300px] w-full min-w-0 otter-chart-animate otter-line-chart outline-none">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={activeData} margin={{ top: 20, right: 12, left: 0, bottom: 4 }}>
+          <AreaChart data={activeData} accessibilityLayer={false} style={{ outline: 'none' }} margin={{ top: 20, right: 12, left: 0, bottom: 4 }}>
             <defs>
               <linearGradient id={gradIniciadosId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.42} />

@@ -84,6 +84,8 @@ function toZenofyFullName(rawName?: string): string {
   return cleaned;
 }
 
+const zenofyEndpointRouteCache = new Map<string, 'standard' | 'gateway'>();
+
 export const zenofyProvider = {
   async createCheckoutOrder(
     params: CreateCheckoutOrderParams
@@ -148,104 +150,135 @@ export const zenofyProvider = {
       Authorization: `Bearer ${apiKey}`,
     };
 
-    // 1. Primary path: Standard fixed-price product endpoint (/checkout/order-from-product)
-    // Fast path: Responds in ~700-1000ms without wasting 1.1s on failed order-api-gateway calls
-    const standardBody = {
-      productId: targetProductId,
-      customerName,
-      email,
-      phoneNumber: toZenofyPhone(params.customer.phone),
-      currency: 'MZN',
-      language: 'pt',
-      bumpProductIds: [],
-      redirectUrl: successRedirectUrl,
-      webhookUrl,
-    };
-
-    let response: Response | null = null;
-    let standardError = '';
-
-    try {
-      response = await fetch('https://api.zenofy.io/checkout/order-from-product', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify(standardBody),
-        signal: AbortSignal.timeout(10000),
-      });
-
-      if (response.ok) {
-        const data = await response.json().catch(() => null);
-        const checkoutId = data?.orderId || data?.checkout_id;
-        if (checkoutId && data?.success !== false) {
-          const rawCheckoutUrl =
-            data.paymentUrl || data.checkout_url || `https://pay.zenofy.io/o/${checkoutId}`;
-          const checkoutUrl = rawCheckoutUrl.includes('?')
-            ? rawCheckoutUrl
-            : `${rawCheckoutUrl}?lang=pt`;
-
-          return {
-            checkout_id: checkoutId,
-            checkout_url: checkoutUrl,
-            status: data.status || 'PENDING',
-          };
-        }
-      } else {
-        standardError = await response.text().catch(() => `HTTP ${response?.status}`);
-      }
-    } catch (err: unknown) {
-      standardError = err instanceof Error ? err.message : 'Timeout ou erro de rede';
-    }
-
-    // 2. Fallback path: Dynamic API Gateway endpoint (/checkout/order-api-gateway)
-    // Used if product is explicitly configured as an API gateway product
     const gatewayProductId =
       process.env.ZENOFY_GATEWAY_PRODUCT_ID ||
       (isParamExactMatch ? params.productId : undefined) ||
       DEFAULT_ZENOFY_GATEWAY_PRODUCT_ID;
 
-    try {
-      const gwRes = await fetch('https://api.zenofy.io/checkout/order-api-gateway', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          productId: gatewayProductId,
-          amount: Math.round(exactAmount * 100), // Zenofy order-api-gateway expects minor units (cents, e.g. 1000 = 10 MT)
-          currency: 'MZN',
-          language: 'pt',
-          description: params.description || 'Compra Otterfy',
-          reference: params.reference,
-          customer: {
-            name: customerName,
+    const tryStandardEndpoint = async (): Promise<CreateCheckoutOrderResponse | null> => {
+      try {
+        const res = await fetch('https://api.zenofy.io/checkout/order-from-product', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            productId: targetProductId,
+            customerName,
             email,
-            phone: toZenofyPhone(params.customer.phone),
-          },
-          payment_methods: ['mpesa', 'emola'],
-          success_url: successRedirectUrl,
-          cancel_url: cancelRedirectUrl,
-          webhookUrl,
-          webhook_url: webhookUrl,
-        }),
-        signal: AbortSignal.timeout(6000),
-      });
-
-      if (gwRes.ok) {
-        const gwData = await gwRes.json().catch(() => null);
-        const gwId = gwData?.checkout_id || gwData?.orderId;
-        if (gwId && gwData?.success !== false) {
-          const rawUrl =
-            gwData.checkout_url ||
-            gwData.paymentUrl ||
-            `https://pay.zenofy.io/c/${gwId}`;
-          const checkoutUrl = rawUrl.includes('?') ? rawUrl : `${rawUrl}?lang=pt`;
-          return {
-            checkout_id: gwId,
-            checkout_url: checkoutUrl,
-            status: gwData.status || 'PENDING',
-          };
+            phoneNumber: toZenofyPhone(params.customer.phone),
+            currency: 'MZN',
+            language: 'pt',
+            bumpProductIds: [],
+            redirectUrl: successRedirectUrl,
+            webhookUrl,
+          }),
+          signal: AbortSignal.timeout(7000),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          const checkoutId = data?.orderId || data?.checkout_id;
+          if (checkoutId && data?.success !== false) {
+            const rawCheckoutUrl =
+              data.paymentUrl || data.checkout_url || `https://pay.zenofy.io/o/${checkoutId}`;
+            const checkoutUrl = rawCheckoutUrl.includes('?')
+              ? rawCheckoutUrl
+              : `${rawCheckoutUrl}?lang=pt`;
+            return {
+              checkout_id: checkoutId,
+              checkout_url: checkoutUrl,
+              status: data.status || 'PENDING',
+            };
+          }
+        } else {
+          standardError = await res.text().catch(() => `HTTP ${res.status}`);
         }
+      } catch (err: unknown) {
+        standardError = err instanceof Error ? err.message : 'Timeout ou erro de rede';
       }
-    } catch {
-      // Fallback failed as well
+      return null;
+    };
+
+    const tryGatewayEndpoint = async (): Promise<CreateCheckoutOrderResponse | null> => {
+      try {
+        const gwRes = await fetch('https://api.zenofy.io/checkout/order-api-gateway', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            productId: gatewayProductId,
+            amount: Math.round(exactAmount * 100), // Zenofy order-api-gateway expects minor units (cents, e.g. 1000 = 10 MT)
+            currency: 'MZN',
+            language: 'pt',
+            description: params.description || 'Compra Otterfy',
+            reference: params.reference,
+            customer: {
+              name: customerName,
+              email,
+              phone: toZenofyPhone(params.customer.phone),
+            },
+            payment_methods: ['mpesa', 'emola'],
+            success_url: successRedirectUrl,
+            cancel_url: cancelRedirectUrl,
+            webhookUrl,
+            webhook_url: webhookUrl,
+          }),
+          signal: AbortSignal.timeout(6500),
+        });
+        if (gwRes.ok) {
+          const gwData = await gwRes.json().catch(() => null);
+          const gwId = gwData?.checkout_id || gwData?.orderId;
+          if (gwId && gwData?.success !== false) {
+            const rawUrl =
+              gwData.checkout_url ||
+              gwData.paymentUrl ||
+              `https://pay.zenofy.io/c/${gwId}`;
+            const checkoutUrl = rawUrl.includes('?') ? rawUrl : `${rawUrl}?lang=pt`;
+            return {
+              checkout_id: gwId,
+              checkout_url: checkoutUrl,
+              status: gwData.status || 'PENDING',
+            };
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return null;
+    };
+
+    let standardError = '';
+    const cacheKey = `${targetProductId}:${exactAmount}`;
+    const cachedRoute = zenofyEndpointRouteCache.get(cacheKey);
+
+    // Go straight to API Gateway when no fixed tier matches & product is a gateway product (eliminates wasted failed round-trip)
+    const preferGatewayFirst =
+      cachedRoute === 'gateway' ||
+      (!cachedRoute &&
+        !exactTierMatch &&
+        !paramTier &&
+        (gatewayProductId === DEFAULT_ZENOFY_GATEWAY_PRODUCT_ID ||
+          gatewayProductId === process.env.ZENOFY_GATEWAY_PRODUCT_ID));
+
+    if (preferGatewayFirst) {
+      const gwFirst = await tryGatewayEndpoint();
+      if (gwFirst) {
+        zenofyEndpointRouteCache.set(cacheKey, 'gateway');
+        return gwFirst;
+      }
+      const stdFallback = await tryStandardEndpoint();
+      if (stdFallback) {
+        zenofyEndpointRouteCache.set(cacheKey, 'standard');
+        return stdFallback;
+      }
+    } else {
+      const stdFirst = await tryStandardEndpoint();
+      if (stdFirst) {
+        zenofyEndpointRouteCache.set(cacheKey, 'standard');
+        return stdFirst;
+      }
+      const gwFallback = await tryGatewayEndpoint();
+      if (gwFallback) {
+        zenofyEndpointRouteCache.set(cacheKey, 'gateway');
+        return gwFallback;
+      }
     }
 
     throw new Error(

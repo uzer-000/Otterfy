@@ -209,12 +209,10 @@ const FAQS = [
 function PlaqueCardThumbnail({
   imageSrc,
   name,
-  hasModel3D,
   isLocked,
 }: {
   imageSrc: string;
   name: string;
-  hasModel3D?: boolean;
   isLocked?: boolean;
 }) {
   const [tilt, setTilt] = useState({ x: 0, y: 0, shineX: 50, shineY: 50 });
@@ -298,12 +296,6 @@ function PlaqueCardThumbnail({
           </svg>
         </span>
       )}
-
-      {hasModel3D && (
-        <span className="opacity-0 group-hover/art:opacity-100 transition-opacity absolute -bottom-1 right-0 px-1.5 py-0.5 rounded-md bg-violet-600 text-[9px] font-mono font-bold text-white shadow-sm pointer-events-none">
-          3D
-        </span>
-      )}
     </div>
   );
 }
@@ -377,7 +369,7 @@ export default function AwardsPage() {
   };
 
   return (
-    <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 animate-in fade-in duration-200">
+    <div className="w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
       {/* ========================================================================= */}
       {/* 1. HERO TOP BAR: FATURAMENTO & STATUS DA PRÓXIMA PARADA (GG CHECKOUT)     */}
       {/* ========================================================================= */}
@@ -506,7 +498,6 @@ export default function AwardsPage() {
                   <PlaqueCardThumbnail
                     imageSrc={milestone.imageSrc}
                     name={milestone.name}
-                    hasModel3D={Boolean(milestone.modelGlb)}
                     isLocked={isLocked}
                   />
 
@@ -574,19 +565,6 @@ export default function AwardsPage() {
                           className="otter-keep-colors inline-flex items-center gap-1.5 text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 px-3.5 py-1.5 rounded-xl transition-all shadow-md shadow-violet-600/25 cursor-pointer"
                         >
                           Resgatar Troféu
-                        </button>
-                      )}
-
-                      {milestone.type !== 'starter_community' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setViewer3DMilestone(milestone);
-                          }}
-                          className="opacity-80 group-hover:opacity-100 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100/80 hover:bg-violet-600 hover:text-white dark:bg-white/[0.04] dark:hover:bg-violet-600 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/10 transition-all cursor-pointer"
-                        >
-                          <span>{milestone.modelGlb ? 'Inspecionar em 3D' : 'Ver detalhes'}</span>
                         </button>
                       )}
                     </div>

@@ -1,8 +1,12 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
-import OtterLoadingAnimation from './OtterLoadingAnimation';
+
+const OtterLoadingAnimation = dynamic(() => import('./OtterLoadingAnimation'), {
+  ssr: false,
+});
 
 interface GlobalLoadingContextType {
   startLoading: (key?: string) => void;
@@ -75,9 +79,8 @@ export default function GlobalLoadingProvider({ children }: { children: React.Re
       setIsVisible(false);
       return;
     }
-    // Deixa a animação da logo processar totalmente antes de abrir
     const elapsed = Date.now() - visibleSinceRef.current;
-    const minAnimationMs = 1850;
+    const minAnimationMs = 350;
     const remaining = Math.max(0, minAnimationMs - elapsed);
     setTimeout(() => {
       setIsVisible(false);
@@ -200,22 +203,17 @@ export default function GlobalLoadingProvider({ children }: { children: React.Re
       {children}
 
       {/* Overlay Global de Processamento — Só visível se demorar > 1.90s (nunca no checkout /pay) */}
-      {!pathname?.startsWith('/pay') && (
+      {!pathname?.startsWith('/pay') && isVisible && (
         <div
-          className={`fixed inset-0 z-[9990] flex flex-col items-center justify-center transition-opacity duration-300 ease-out select-none otter-splash-container ${
-            isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          }`}
+          className="fixed inset-0 z-[9990] flex flex-col items-center justify-center transition-opacity duration-200 ease-out select-none otter-splash-container opacity-100 pointer-events-auto"
           style={{
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)',
             backgroundColor: 'var(--otter-overlay-bg, rgba(14, 11, 18, 0.85))',
           }}
-          aria-hidden={!isVisible}
           role="status"
           aria-live="polite"
           aria-label="Processando..."
         >
-          <div className="flex flex-col items-center justify-center p-6 rounded-3xl animate-in zoom-in-95 duration-200">
+          <div className="flex flex-col items-center justify-center p-6 rounded-3xl">
             <OtterLoadingAnimation size="compact" idPrefix="global-loader" />
           </div>
         </div>

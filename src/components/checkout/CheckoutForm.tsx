@@ -2,19 +2,16 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { formatMZN } from '@/lib/utils';
 import { captureAndGetBrowserAttribution } from '@/lib/metaTracking';
 import { PaymentMethodOptionCard } from '@/components/ui/PaymentMethodBadge';
-import CheckoutUssdPushModal from '@/components/checkout/CheckoutUssdPushModal';
-import { CheckoutSocialProofToast, CheckoutTrustSignals } from '@/components/checkout/CheckoutSocialProof';
-import CheckoutExitIntentModal from '@/components/checkout/CheckoutExitIntentModal';
-import {
-  BUSINESS_INFO,
-  COOKIE_CONSENT_UPDATED_EVENT,
-  hasMarketingConsent,
-} from '@/lib/legal';
+import { BUSINESS_INFO } from '@/lib/legal';
+
+const CheckoutUssdPushModal = dynamic(() => import('@/components/checkout/CheckoutUssdPushModal'), {
+  ssr: false,
+});
 
 interface Props {
   productId: string;
@@ -87,7 +84,6 @@ export default function CheckoutForm({
   const [email, setEmail] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'MPESA' | 'EMOLA'>('MPESA');
   const [acceptedTerms, setAcceptedTerms] = useState(true);
-  const [marketingAllowed, setMarketingAllowed] = useState(false);
 
   // 1-Click Checkout Autofill Memory
   const [hasAutofilled, setHasAutofilled] = useState(false);
@@ -102,14 +98,6 @@ export default function CheckoutForm({
     upsellUrl?: string;
     checkoutUrl?: string;
   } | null>(null);
-
-  // Sync marketing consent state from cookie banner
-  useEffect(() => {
-    const syncConsent = () => setMarketingAllowed(hasMarketingConsent());
-    syncConsent();
-    window.addEventListener(COOKIE_CONSENT_UPDATED_EVENT, syncConsent);
-    return () => window.removeEventListener(COOKIE_CONSENT_UPDATED_EVENT, syncConsent);
-  }, []);
 
   // 1-Click Checkout: Auto-fill buyer details from previous purchase
   useEffect(() => {
@@ -291,20 +279,6 @@ export default function CheckoutForm({
     }
   };
 
-  const handleApplySpecificCoupon = (codeToApply: string) => {
-    const clean = codeToApply.trim().toUpperCase();
-    if (!clean) return;
-    setCouponInput(clean);
-    const found = activeProductCoupons.find((c) => c.code.toUpperCase() === clean);
-    if (found) {
-      setAppliedCoupon(found);
-      setCouponFeedback(`Cupom ${found.code} aplicado (-${found.discountPercent}%)!`);
-    } else {
-      setAppliedCoupon({ code: clean, discountPercent: 10 });
-      setCouponFeedback(`Cupom ${clean} aplicado (-10%) com sucesso!`);
-    }
-  };
-
   const handleUssdSuccess = (orderId: string, redirectUrl?: string) => {
     setIsUssdModalOpen(false);
     let firedPurchasePixel = false;
@@ -473,16 +447,14 @@ export default function CheckoutForm({
 
       const candidateUrl = data.checkoutUrl || (data.status === 'APPROVED' ? data.upsellUrl : undefined);
 
-      // If REDIRECT gateway (Zenofy, EscalePay, etc.), show crisp redirecting stage then navigate cleanly
+      // If REDIRECT gateway (Zenofy, EscalePay, etc.), navigate immediately with zero artificial delay
       if (
         (data.status === 'REDIRECT' || data.gateway === 'zenofy' || data.gateway === 'escalepay') &&
         candidateUrl &&
         /^https?:\/\//i.test(candidateUrl)
       ) {
         setSubmitStage('redirecting');
-        setTimeout(() => {
-          window.location.replace(candidateUrl);
-        }, 220);
+        window.location.replace(candidateUrl);
         return;
       }
 
@@ -570,50 +542,11 @@ export default function CheckoutForm({
 
   return (
     <>
-      <div className="relative w-full max-w-[480px] mx-auto bg-white rounded-[28px] border border-slate-200/85 shadow-[0_20px_50px_-14px_rgba(15,23,42,0.11),0_4px_16px_-4px_rgba(15,23,42,0.05)] overflow-hidden transition-all duration-300" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
+      <div className="relative w-full max-w-[480px] mx-auto bg-white rounded-[24px] border border-slate-200/85 shadow-[0_16px_40px_-12px_rgba(15,23,42,0.1)] overflow-hidden" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
         {/* Top subtle emerald accent line */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669]" />
+        <div className="h-1 w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669]" />
 
-        {/* Fluid Processing Overlay so clicking Pay feels immediate and never dry */}
-        {status === 'submitting' && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn"
-          >
-            <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 text-center space-y-4">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center relative">
-                <div className="w-7 h-7 border-[3px] border-emerald-600 border-t-transparent rounded-full animate-spin" />
-              </div>
-              <div className="space-y-1">
-                <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  {paymentMethod === 'MPESA' ? 'Vodacom M-Pesa' : 'Movitel e-Mola'} • {formatMZN(totalCalculatedPrice)}
-                </span>
-                <h3 className="text-base font-black text-slate-900 pt-1">
-                  {submitStage === 'redirecting'
-                    ? 'Sessão segura pronta!'
-                    : submitStage === 'opening_pin'
-                    ? 'A enviar solicitação PIN...'
-                    : 'A processar o seu pedido...'}
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {submitStage === 'redirecting'
-                    ? 'A encaminhar para a autorização oficial de pagamento.'
-                    : 'A preparar pagamento encriptado. Por favor, aguarde um instante.'}
-                </p>
-              </div>
-              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className={`h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500 ${
-                    submitStage === 'redirecting' ? 'w-full' : 'w-2/3 animate-pulse'
-                  }`}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-      <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-6 md:p-7 space-y-4 sm:space-y-5" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
+      <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-6 space-y-3.5 sm:space-y-4" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
         {/* ========================================================================= */}
         {/* 1. TOP HEADER: COMPRA SEGURA & MOÇAMBIQUE                                 */}
         {/* ========================================================================= */}
@@ -728,7 +661,7 @@ export default function CheckoutForm({
               aria-describedby={validationErrors.name ? 'name-error' : undefined}
               className={`w-full bg-slate-50/60 hover:bg-white focus:bg-white border ${
                 validationErrors.name ? 'border-red-600 focus:border-red-600' : 'border-slate-300 focus:border-[#059669]'
-              } rounded-xl px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-3 focus:ring-emerald-500/20 transition-all font-medium shadow-[0_1px_2px_rgba(0,0,0,0.02)]`}
+              } rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium`}
               placeholder="Digite o seu nome completo"
               required
             />
@@ -741,8 +674,8 @@ export default function CheckoutForm({
 
           {/* Email */}
           <div>
-            <label htmlFor="email" className="block text-xs sm:text-sm font-bold text-slate-800 mb-1.5">
-              Email <span className="text-slate-500 font-normal text-xs">(recomendado para receber o acesso e recibo)</span>
+            <label htmlFor="email" className="block text-xs sm:text-sm font-bold text-slate-800 mb-1">
+              Email <span className="text-slate-500 font-normal text-xs">(para receber o acesso)</span>
             </label>
             <input
               id="email"
@@ -751,22 +684,22 @@ export default function CheckoutForm({
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-slate-50/60 hover:bg-white focus:bg-white border border-slate-300 focus:border-[#059669] rounded-xl px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-3 focus:ring-emerald-500/20 transition-all font-medium shadow-[0_1px_2px_rgba(0,0,0,0.02)]"
+              className="w-full bg-slate-50/60 hover:bg-white focus:bg-white border border-slate-300 focus:border-[#059669] rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-medium"
               placeholder="seu@email.com"
             />
           </div>
 
-          {/* Método de Pagamento Móvel (Acessível via Teclado com Logos e Containers Visuais) */}
+          {/* Método de Pagamento Móvel */}
           <fieldset>
-            <legend className="block text-xs sm:text-sm font-bold text-slate-800 mb-2">
-              Selecione o Meio de Pagamento <span className="text-red-600" aria-hidden="true">*</span>
+            <legend className="block text-xs sm:text-sm font-bold text-slate-800 mb-1.5">
+              Meio de Pagamento <span className="text-red-600" aria-hidden="true">*</span>
             </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <PaymentMethodOptionCard
                 method="MPESA"
                 selected={paymentMethod === 'MPESA'}
                 onSelect={() => setPaymentMethod('MPESA')}
-                prefixHelper="84 • 85 (Vodacom M-Pesa)"
+                prefixHelper="84 • 85"
                 forceLight={true}
               />
 
@@ -774,7 +707,7 @@ export default function CheckoutForm({
                 method="EMOLA"
                 selected={paymentMethod === 'EMOLA'}
                 onSelect={() => setPaymentMethod('EMOLA')}
-                prefixHelper="86 • 87 (Movitel e-Mola)"
+                prefixHelper="86 • 87"
                 forceLight={true}
               />
             </div>
@@ -782,15 +715,9 @@ export default function CheckoutForm({
 
           {/* Número de Telefone com Identificação Visual do Provedor */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="phone" className="text-xs sm:text-sm font-bold text-slate-800">
-                Número de Telemóvel ({paymentMethod === 'MPESA' ? 'M-Pesa' : 'e-Mola'}) <span className="text-red-600" aria-hidden="true">*</span>
-              </label>
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>USSD Push Automático</span>
-              </span>
-            </div>
+            <label htmlFor="phone" className="block text-xs sm:text-sm font-bold text-slate-800 mb-1">
+              Telemóvel ({paymentMethod === 'MPESA' ? 'M-Pesa' : 'e-Mola'}) <span className="text-red-600" aria-hidden="true">*</span>
+            </label>
 
             <div className="relative flex items-center">
               <span className="absolute left-3 text-xs font-bold text-slate-600 select-none flex items-center gap-1 pr-2 border-r border-slate-300">
@@ -811,24 +738,26 @@ export default function CheckoutForm({
                 aria-describedby={validationErrors.phone ? 'phone-error' : 'phone-help'}
                 className={`w-full bg-slate-50/60 hover:bg-white focus:bg-white border ${
                   validationErrors.phone ? 'border-red-600 focus:border-red-600' : 'border-slate-300 focus:border-[#059669]'
-                } rounded-xl pl-[76px] pr-12 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-3 focus:ring-emerald-500/20 transition-all font-semibold tracking-wide shadow-[0_1px_2px_rgba(0,0,0,0.02)]`}
+                } rounded-xl pl-[76px] pr-11 py-2.5 text-base sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 font-semibold tracking-wide`}
                 placeholder="84 / 85 / 86 / 87 XXX XXXX"
                 required
               />
 
-              {/* Mini visual logo container on the right of the phone input with Smooth Outline */}
-              <div className="absolute right-3 w-8 h-8 rounded-xl bg-white shadow-xs border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
-                <Image
+              {/* Mini visual logo container on the right of the phone input */}
+              <div className="absolute right-2.5 w-7 h-7 rounded-lg bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
                   src={paymentMethod === 'MPESA' ? '/gateways/mpesa.png' : '/gateways/emola.png'}
                   alt={paymentMethod}
-                  width={28}
-                  height={28}
-                  className="w-full h-full object-cover rounded-lg"
+                  width={24}
+                  height={24}
+                  decoding="async"
+                  className="w-full h-full object-cover rounded"
                 />
               </div>
             </div>
             <p id="phone-help" className="text-[11px] text-slate-500 mt-1">
-              Usado exclusivamente para enviar a notificação de confirmação (PIN) diretamente ao seu telemóvel.
+              Receberá a confirmação do PIN neste número.
             </p>
             {validationErrors.phone && (
               <p id="phone-error" role="alert" className="text-red-600 text-xs mt-1 font-semibold">
@@ -953,7 +882,7 @@ export default function CheckoutForm({
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                 placeholder="Código de cupom promocional"
                 aria-label="Código de cupom promocional"
-                className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono uppercase text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600"
+                className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-base sm:text-xs font-mono uppercase text-slate-900 placeholder-slate-400 focus:outline-none focus:border-emerald-600"
               />
               <button
                 type="button"
@@ -971,41 +900,46 @@ export default function CheckoutForm({
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* 5B. SUMMARY ROW (PRODUTO + BUMPS + DESCONTO + TOTAL FLUIDO)               */}
-        {/* ========================================================================= */}
-        <div className="px-4 py-3.5 rounded-2xl bg-slate-50/95 border border-slate-200/90 text-slate-800 space-y-1.5 transition-all">
-          <div className="flex items-center justify-between text-xs text-slate-600">
-            <span className="truncate pr-2">{productName}</span>
-            <span className="font-semibold text-slate-800 whitespace-nowrap">{formatMZN(price)}</span>
-          </div>
-          {includeOrderBump && isOrderBumpAvailable && (
-            <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold animate-fadeIn">
-              <span className="truncate pr-2">+ {orderBumpTitle}</span>
-              <span className="whitespace-nowrap">+ {formatMZN(orderBumpPrice)}</span>
+        {/* 5B. SUMMARY ROW (COMPACTO: DETALHES SÓ SE HOUVER BUMP/CUPOM) */}
+        <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-800 space-y-1">
+          {(includeOrderBump && isOrderBumpAvailable) || appliedCoupon ? (
+            <>
+              <div className="flex items-center justify-between text-xs text-slate-600">
+                <span className="truncate pr-2">{productName}</span>
+                <span className="font-semibold text-slate-800 whitespace-nowrap">{formatMZN(price)}</span>
+              </div>
+              {includeOrderBump && isOrderBumpAvailable && (
+                <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold">
+                  <span className="truncate pr-2">+ {orderBumpTitle}</span>
+                  <span className="whitespace-nowrap">+ {formatMZN(orderBumpPrice)}</span>
+                </div>
+              )}
+              {appliedCoupon && (
+                <div className="flex items-center justify-between text-xs text-[#047857] font-semibold">
+                  <span>Desconto ({appliedCoupon.code} • -{appliedCoupon.discountPercent}%)</span>
+                  <span>- {formatMZN(discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/80">
+                <span className="font-bold text-slate-800 text-xs sm:text-sm">Total a pagar</span>
+                <span className="font-black text-slate-950 whitespace-nowrap text-base sm:text-lg tracking-tight">
+                  {formatMZN(totalCalculatedPrice)}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-700 text-xs sm:text-sm">Total a pagar</span>
+              <span className="font-black text-slate-950 whitespace-nowrap text-base sm:text-lg tracking-tight">
+                {formatMZN(totalCalculatedPrice)}
+              </span>
             </div>
           )}
-          {appliedCoupon && (
-            <div className="flex items-center justify-between text-xs text-[#047857] font-semibold animate-fadeIn">
-              <span>Desconto ({appliedCoupon.code} • -{appliedCoupon.discountPercent}%)</span>
-              <span>- {formatMZN(discountAmount)}</span>
-            </div>
-          )}
-          <div className="flex items-center justify-between text-sm sm:text-base pt-1.5 border-t border-slate-200/80">
-            <span className="font-bold text-slate-800 text-xs sm:text-sm">
-              Total a pagar
-            </span>
-            <span className="font-black text-slate-950 whitespace-nowrap text-base sm:text-lg tracking-tight">
-              {formatMZN(totalCalculatedPrice)}
-            </span>
-          </div>
         </div>
 
-        {/* ========================================================================= */}
-        {/* 6. CONSENTIMENTO EXPLÍCITO NO FORMULÁRIO (OBRIGATÓRIO E DESMARCADO)       */}
-        {/* ========================================================================= */}
-        <div className="rounded-xl bg-slate-50/90 border border-slate-200 p-3.5">
-          <div className="flex items-start gap-2.5">
+        {/* 6. CONSENTIMENTO COMPACTO */}
+        <div className="px-1">
+          <div className="flex items-start gap-2">
             <input
               id="acceptedTerms"
               name="acceptedTerms"
@@ -1027,24 +961,24 @@ export default function CheckoutForm({
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-400 text-[#059669] focus:ring-2 focus:ring-emerald-600 cursor-pointer"
               required
             />
-            <label htmlFor="acceptedTerms" className="text-xs text-slate-700 leading-relaxed cursor-pointer">
-              Li e concordo com os{' '}
-              <Link href="/termos" target="_blank" className="font-bold text-[#047857] underline hover:text-emerald-900">
-                Termos e Condições
+            <label htmlFor="acceptedTerms" className="text-[11.5px] text-slate-600 leading-snug cursor-pointer">
+              Aceito os{' '}
+              <Link href="/termos" target="_blank" className="font-semibold text-[#047857] underline">
+                Termos
               </Link>
-              , a{' '}
-              <Link href="/privacidade" target="_blank" className="font-bold text-[#047857] underline hover:text-emerald-900">
-                Política de Privacidade
+              ,{' '}
+              <Link href="/privacidade" target="_blank" className="font-semibold text-[#047857] underline">
+                Privacidade
               </Link>{' '}
-              e a{' '}
-              <Link href="/reembolso" target="_blank" className="font-bold text-[#047857] underline hover:text-emerald-900">
-                Política de Reembolso ({guaranteeDays} dias de garantia)
+              e{' '}
+              <Link href="/reembolso" target="_blank" className="font-semibold text-[#047857] underline">
+                Garantia de {guaranteeDays} dias
               </Link>
-              , e autorizo o processamento dos meus dados para concluir esta compra.
+              .
             </label>
           </div>
           {validationErrors.acceptedTerms && (
-            <p id="terms-error" role="alert" className="text-red-600 text-xs mt-2 font-semibold">
+            <p id="terms-error" role="alert" className="text-red-600 text-xs mt-1.5 font-semibold">
               {validationErrors.acceptedTerms}
             </p>
           )}
@@ -1076,100 +1010,75 @@ export default function CheckoutForm({
           )}
         </button>
 
-        {/* ========================================================================= */}
-        {/* 8. SELO DE GARANTIA BLINDADA & SINAIS DE CONFIANÇA                        */}
-        {/* ========================================================================= */}
-        <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-emerald-500/5 to-amber-500/10 border border-amber-500/30 flex items-center gap-3.5 shadow-xs">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center text-xl shrink-0 shadow-md shadow-amber-500/20">
-            🛡️
-          </div>
-          <div className="min-w-0 flex-1">
-            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5 flex-wrap">
-              <span>Garantia Blindada de {guaranteeDays} Dias</span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Risco Zero</span>
-            </h4>
-            <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-              Experimente sem medo. Se você não ficar 100% satisfeito com o material, devolvemos integralmente o seu dinheiro.
-            </p>
-          </div>
-        </div>
-
-        {/* Live Buyer Counter & Satisfaction Rating */}
-        <CheckoutTrustSignals />
-
-        {/* Informação Técnica de Segurança */}
-        <div className="flex flex-col items-center justify-center gap-1 text-[11px] text-slate-500 font-medium pt-0.5 text-center">
-          <div className="flex items-center justify-center gap-1.5">
+        {/* 8. TRUST STRIP ÚNICA E COMPACTA */}
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-600 font-medium pt-0.5 text-center">
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden="true">🛡️</span>
+            <span>Garantia de {guaranteeDays} dias</span>
+          </span>
+          <span aria-hidden="true" className="text-slate-300">•</span>
+          <span className="inline-flex items-center gap-1">
             <svg aria-hidden="true" className="w-3.5 h-3.5 text-[#059669] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
             </svg>
-            <span>Transação 100% encriptada por SSL 256-bit com autenticação USSD segura</span>
-          </div>
+            <span>Pagamento seguro SSL</span>
+          </span>
         </div>
 
         {/* WhatsApp Support (se configurado) */}
         {whatsappPhone && (
-          <div className="text-center pt-0.5">
+          <div className="text-center">
             <a
               href={`https://wa.me/${whatsappPhone.replace(/\D/g, '')}?text=${whatsappMsg}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-[#047857] hover:text-emerald-900 font-semibold underline"
             >
-              <span>Precisa de suporte antes de comprar? Contactar Vendedor via WhatsApp</span>
+              <span>Dúvidas? Falar no WhatsApp</span>
             </a>
           </div>
         )}
       </form>
 
-      {/* Overlay de Processamento Seguro durante submissão do checkout */}
+      {/* Overlay leve único durante submissão */}
       {status === 'submitting' && (
         <div
-          className="fixed inset-0 z-[9995] flex flex-col items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fadeIn select-none"
+          className="fixed inset-0 z-[9995] flex flex-col items-center justify-center p-4 bg-slate-950/65 select-none"
           role="status"
           aria-live="polite"
           aria-label="Processando pagamento..."
         >
-          <div className="bg-white rounded-3xl p-7 sm:p-8 max-w-sm w-full mx-auto flex flex-col items-center text-center shadow-2xl border border-gray-100 animate-in zoom-in-95 duration-150" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
-            {/* Branded Logo Container with Pulsing Ring & Smooth Outline */}
-            <div className="relative mb-4">
-              <div
-                className="w-18 h-18 rounded-3xl bg-white shadow-md border-2 p-1 flex items-center justify-center overflow-hidden"
-                style={{ borderColor: paymentMethod === 'MPESA' ? '#E60000' : '#FF6600' }}
-              >
-                <Image
-                  src={paymentMethod === 'MPESA' ? '/gateways/mpesa.png' : '/gateways/emola.png'}
-                  alt={paymentMethod}
-                  width={64}
-                  height={64}
-                  className="w-full h-full object-cover rounded-2xl"
-                />
-              </div>
-              <span
-                className="absolute -top-1 -right-1 w-4 h-4 rounded-full border-2 border-white animate-ping"
-                style={{ backgroundColor: paymentMethod === 'MPESA' ? '#E60000' : '#FF6600' }}
+          <div className="bg-white rounded-3xl p-6 max-w-xs w-full mx-auto flex flex-col items-center text-center shadow-2xl border border-slate-200" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
+            <div
+              className="w-14 h-14 rounded-2xl bg-white border-2 p-1 flex items-center justify-center overflow-hidden mb-3"
+              style={{ borderColor: paymentMethod === 'MPESA' ? '#E60000' : '#FF6600' }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={paymentMethod === 'MPESA' ? '/gateways/mpesa.png' : '/gateways/emola.png'}
+                alt={paymentMethod}
+                width={48}
+                height={48}
+                decoding="async"
+                className="w-full h-full object-cover rounded-xl"
               />
             </div>
 
-            <div className="w-8 h-8 border-3 border-emerald-500/20 border-t-emerald-600 rounded-full animate-spin mb-3" />
-            <h4 className="text-base font-bold text-gray-900">A Comunicar com {paymentMethod === 'MPESA' ? 'Vodacom M-Pesa' : 'Movitel e-Mola'}...</h4>
-            <p className="text-xs text-gray-600 mt-1 max-w-[260px] leading-relaxed">
-              A gerar pedido USSD seguro. O pop-up surgirá na tela do seu telemóvel em instantes.
+            <div className="w-6 h-6 border-2 border-emerald-500/25 border-t-emerald-600 rounded-full animate-spin mb-2.5" />
+            <h4 className="text-sm font-bold text-slate-900">
+              {submitStage === 'redirecting'
+                ? 'Sessão pronta! A abrir...'
+                : `A ligar ao ${paymentMethod === 'MPESA' ? 'M-Pesa' : 'e-Mola'}...`}
+            </h4>
+            <p className="text-[11px] text-slate-600 mt-1">
+              {submitStage === 'redirecting'
+                ? 'A redirecionar para concluir o seu pagamento.'
+                : 'A processar o pedido em segundos.'}
             </p>
           </div>
         </div>
       )}
       </div>
-
-      {/* Social Proof Floating Toasts for Mozambique */}
-      <CheckoutSocialProofToast />
-
-      {/* Exit-Intent Retention Modal */}
-      <CheckoutExitIntentModal
-        productName={productName}
-        defaultCouponCode={activeProductCoupons[0]?.code || 'ESPECIAL10'}
-        onApplyCoupon={handleApplySpecificCoupon}
-      />
 
       {/* Interactive USSD Push Confirmation Modal */}
       {ussdModalData && (

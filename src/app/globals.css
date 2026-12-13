@@ -1037,6 +1037,34 @@ body {
   filter: drop-shadow(0 2px 6px rgba(16, 185, 129, 0.22));
 }
 
+/* Remove white browser focus outline on clicked charts and dashboard widgets */
+.recharts-responsive-container,
+.recharts-responsive-container:focus,
+.recharts-responsive-container:focus-visible,
+.recharts-wrapper,
+.recharts-wrapper:focus,
+.recharts-wrapper:focus-visible,
+.recharts-wrapper *,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
+.recharts-wrapper *:active,
+.recharts-surface,
+.recharts-surface:focus,
+.recharts-surface:focus-visible,
+.recharts-wrapper [tabindex],
+.recharts-wrapper [tabindex]:focus,
+.recharts-wrapper [tabindex]:focus-visible,
+.otter-line-chart,
+.otter-line-chart:focus,
+.otter-line-chart:focus-visible,
+.otter-widget-card:focus,
+.otter-widget-card:focus-visible,
+.otter-stat-card:focus,
+.otter-stat-card:focus-visible {
+  outline: none !important;
+  outline-width: 0 !important;
+}
+
 /* ==========================================================================
    OTTERFY WIDGET CARD GRADIENT (Ambient Fade Grading)
    Gradiente suave e gradual no topo de cada widget da Otterfy (inspirado no print).

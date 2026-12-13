@@ -45,6 +45,8 @@ const CONFIG_EMAIL_LOGS = '__system_webhook_logs__@otterfy.internal';
 const CONFIG_EMAIL_PUSH_SUBS = '__system_push_subs__@otterfy.internal';
 
 let memoryIntegrations: StoredIntegrationConfig[] | null = null;
+let memoryIntegrationsExpiresAt = 0;
+const INTEGRATIONS_CACHE_TTL_MS = 60_000;
 let memoryLogs: WebhookLogEntry[] = [];
 let memoryPushSubs: StoredPushSubscription[] = [];
 
@@ -196,9 +198,13 @@ export function getAllIntegrations(): StoredIntegrationConfig[] {
 }
 
 export async function getAllIntegrationsAsync(): Promise<StoredIntegrationConfig[]> {
+  if (memoryIntegrations && memoryIntegrations.length > 0 && memoryIntegrationsExpiresAt > Date.now()) {
+    return mergeWithDefaults(memoryIntegrations);
+  }
   const fromDb = await readDbJson<StoredIntegrationConfig[]>(CONFIG_EMAIL_INTEGRATIONS);
   if (Array.isArray(fromDb) && fromDb.length > 0) {
     memoryIntegrations = fromDb;
+    memoryIntegrationsExpiresAt = Date.now() + INTEGRATIONS_CACHE_TTL_MS;
     return mergeWithDefaults(fromDb);
   }
   return getAllIntegrations();
@@ -257,6 +263,7 @@ export async function saveIntegrationConfig(
   }
 
   memoryIntegrations = all;
+  memoryIntegrationsExpiresAt = Date.now() + INTEGRATIONS_CACHE_TTL_MS;
   await writeDbJson(CONFIG_EMAIL_INTEGRATIONS, 'System Integrations Config', all);
 
   try {

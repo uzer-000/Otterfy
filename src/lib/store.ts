@@ -194,6 +194,8 @@ function writeLocalStore(data: StoreData) {
 }
 
 const productMemoryCache = new Map<string, { product: ProductItem; expiresAt: number }>();
+const checkoutProductCache = new Map<string, { product: ProductItem; expiresAt: number }>();
+const CHECKOUT_PRODUCT_TTL_MS = 60_000;
 
 export const dbStore = {
   // PRODUCTS
@@ -202,10 +204,6 @@ export const dbStore = {
       const dbProducts = await prisma.product.findMany({
         where: status && (status === 'ACTIVE' || status === 'INACTIVE') ? { status } : undefined,
         include: {
-          orders: {
-            where: { status: 'APPROVED' },
-            select: { id: true, amount: true },
-          },
           _count: {
             select: {
               orders: {
@@ -221,7 +219,7 @@ export const dbStore = {
         .filter((p) => !((p as any).checkoutSettings && (p as any).checkoutSettings._deleted === true))
         .map(p => {
         const localMatch = store.products?.find(lp => lp.id === p.id);
-        const dbSales = p._count?.orders ?? p.orders?.length ?? 0;
+        const dbSales = p._count?.orders ?? 0;
         const localSales = store.orders?.filter(o => o.productId === p.id && o.status === 'APPROVED').length || 0;
         const totalSalesCount = Math.max(dbSales, localSales);
         const zenId = (p as any).checkoutSettings?.zenofyProductId || (p as any).checkoutSettings?.customCheckout?.zenofyProductId || localMatch?.zenofyProductId;
@@ -282,10 +280,6 @@ export const dbStore = {
       let p = await prisma.product.findUnique({
         where: { id: cleanId },
         include: {
-          orders: {
-            where: { status: 'APPROVED' },
-            select: { id: true, amount: true },
-          },
           _count: {
             select: {
               orders: {
@@ -299,10 +293,6 @@ export const dbStore = {
         p = await prisma.product.findFirst({
           where: { id: { equals: cleanId, mode: 'insensitive' } },
           include: {
-            orders: {
-              where: { status: 'APPROVED' },
-              select: { id: true, amount: true },
-            },
             _count: {
               select: {
                 orders: {
@@ -317,7 +307,7 @@ export const dbStore = {
       if (p) {
         const store = readLocalStore();
         const localMatch = store.products?.find(lp => lp.id.toLowerCase() === cleanId.toLowerCase());
-        const dbSales = p._count?.orders ?? p.orders?.length ?? 0;
+        const dbSales = p._count?.orders ?? 0;
         const localSales = store.orders?.filter(o => o.productId === p!.id && o.status === 'APPROVED').length || 0;
         const totalSalesCount = Math.max(dbSales, localSales);
         const zenId = (p as any).checkoutSettings?.zenofyProductId || (p as any).checkoutSettings?.customCheckout?.zenofyProductId || localMatch?.zenofyProductId;
@@ -362,6 +352,85 @@ export const dbStore = {
       salesCount: prod.salesCount !== undefined ? prod.salesCount : salesCount,
       zenofyProductId: prod.zenofyProductId || prod.checkoutSettings?.zenofyProductId || prod.checkoutSettings?.customCheckout?.zenofyProductId,
     };
+  },
+
+  /**
+   * Ultra-fast product lookup for checkout page & POST /api/checkout (no orders join/count, 60s memory cache).
+   */
+  async getCheckoutProductById(id: string): Promise<ProductItem | null> {
+    const cleanId = (id || '').trim();
+    if (!cleanId) return null;
+
+    const cached = checkoutProductCache.get(cleanId.toLowerCase());
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.product;
+    }
+
+    try {
+      let p = await prisma.product.findUnique({
+        where: { id: cleanId },
+      });
+      if (!p) {
+        p = await prisma.product.findFirst({
+          where: { id: { equals: cleanId, mode: 'insensitive' } },
+        });
+      }
+      if (p) {
+        const store = readLocalStore();
+        const localMatch = store.products?.find(lp => lp.id.toLowerCase() === cleanId.toLowerCase());
+        const zenId =
+          (p as any).checkoutSettings?.zenofyProductId ||
+          (p as any).checkoutSettings?.customCheckout?.zenofyProductId ||
+          localMatch?.zenofyProductId;
+        const result: ProductItem = {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          price: p.price,
+          imageUrl: p.imageUrl,
+          status: p.status as 'ACTIVE' | 'INACTIVE',
+          userId: p.userId,
+          category: localMatch?.category || 'SoftwareSaaS',
+          currency: localMatch?.currency || 'MZN',
+          approvalStatus: localMatch?.approvalStatus || 'Aprovado',
+          contentDeliveryType: (p as any).contentDeliveryType || localMatch?.contentDeliveryType,
+          contentUrl: (p as any).contentUrl || localMatch?.contentUrl,
+          materials: ((p as any).materials as any) || localMatch?.materials,
+          zenofyProductId: zenId || null,
+          tracking: mergeNonEmptyRecord(localMatch?.tracking, ((p as any).checkoutSettings as any)?._tracking),
+          checkoutSettings: ((p as any).checkoutSettings as any) || localMatch?.checkoutSettings,
+          automation: mergeNonEmptyRecord(localMatch?.automation, ((p as any).checkoutSettings as any)?._automation),
+          createdAt: p.createdAt.toISOString(),
+          updatedAt: p.updatedAt.toISOString(),
+        };
+        const expiresAt = Date.now() + CHECKOUT_PRODUCT_TTL_MS;
+        checkoutProductCache.set(p.id.toLowerCase(), { product: result, expiresAt });
+        checkoutProductCache.set(cleanId.toLowerCase(), { product: result, expiresAt });
+        return result;
+      }
+    } catch (e) {
+      console.error('Error fetching checkout product:', e);
+    }
+
+    const store = readLocalStore();
+    const prod = store.products.find(p => p.id.toLowerCase() === cleanId.toLowerCase());
+    return prod || null;
+  },
+
+  async getBumpImagesByIds(ids: string[]): Promise<Array<{ id: string; name: string; imageUrl?: string | null }>> {
+    const cleanIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return [];
+    try {
+      return await prisma.product.findMany({
+        where: { id: { in: cleanIds } },
+        select: { id: true, name: true, imageUrl: true },
+      });
+    } catch {
+      const store = readLocalStore();
+      return store.products
+        .filter((p) => cleanIds.includes(p.id))
+        .map((p) => ({ id: p.id, name: p.name, imageUrl: p.imageUrl }));
+    }
   },
 
   async createProduct(data: {
@@ -558,6 +627,7 @@ export const dbStore = {
     }
 
     productMemoryCache.delete(id);
+    checkoutProductCache.delete(id.toLowerCase());
     return updatedItem;
   },
 
@@ -565,6 +635,7 @@ export const dbStore = {
     const cleanId = (id || '').trim();
     if (!cleanId) return false;
     productMemoryCache.delete(cleanId);
+    checkoutProductCache.delete(cleanId.toLowerCase());
 
     // 1. Delete from Prisma database if connected — NEVER delete APPROVED orders/revenue!
     try {
@@ -871,23 +942,8 @@ export const dbStore = {
           },
         },
         include: {
-          product: {
-            select: {
-              id: true,
-              name: true,
-              price: true,
-              status: true,
-              userId: true,
-              contentDeliveryType: true,
-              contentUrl: true,
-              materials: true,
-              createdAt: true,
-              updatedAt: true,
-            },
-          },
           customer: {
             select: {
-              id: true,
               name: true,
               phone: true,
               email: true,
@@ -898,9 +954,6 @@ export const dbStore = {
               id: true,
               method: true,
               status: true,
-              zenofyCheckoutId: true,
-              zenofyCheckoutUrl: true,
-              zenofyTransactionId: true,
             },
           },
         },
@@ -959,6 +1012,30 @@ export const dbStore = {
       writeLocalStore(store);
       return newOrder;
     }
+  },
+
+  /**
+   * Single-query gateway session attachment after checkout dispatch (saves findUnique + local disk write).
+   */
+  async attachGatewaySession(orderId: string, data: {
+    zenofyCheckoutId?: string;
+    zenofyCheckoutUrl?: string;
+    method?: 'MPESA' | 'EMOLA';
+  }) {
+    try {
+      const updated = await prisma.transaction.updateMany({
+        where: { orderId },
+        data: {
+          ...(data.zenofyCheckoutId ? { zenofyCheckoutId: data.zenofyCheckoutId } : {}),
+          ...(data.zenofyCheckoutUrl ? { zenofyCheckoutUrl: data.zenofyCheckoutUrl } : {}),
+          ...(data.method ? { method: data.method } : {}),
+        },
+      });
+      if (updated.count > 0) return;
+    } catch {
+      // fallback to local store below
+    }
+    await this.updateOrderTransaction(orderId, data);
   },
 
   async updateOrderTransaction(orderId: string, data: {

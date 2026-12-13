@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   getCookieConsent,
   saveCookieConsent,
@@ -10,6 +11,8 @@ import {
 } from '@/lib/legal';
 
 export default function CookieConsentBanner() {
+  const pathname = usePathname();
+  const isCheckoutRoute = Boolean(pathname?.startsWith('/pay'));
   const [visible, setVisible] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const [analytics, setAnalytics] = useState(false);
@@ -17,12 +20,15 @@ export default function CookieConsentBanner() {
 
   useEffect(() => {
     const existing = getCookieConsent();
-    if (!existing) {
-      setVisible(true);
-    } else {
-      setAnalytics(existing.analytics);
-      setMarketing(existing.marketing);
-    }
+    const initTimer = setTimeout(() => {
+      if (!existing) {
+        // Never block the mobile checkout screen with a bottom cookie overlay
+        setVisible(!isCheckoutRoute);
+      } else {
+        setAnalytics(existing.analytics);
+        setMarketing(existing.marketing);
+      }
+    }, 0);
 
     const handleOpenSettings = () => {
       const current = getCookieConsent();
@@ -45,10 +51,11 @@ export default function CookieConsentBanner() {
     window.addEventListener(OPEN_COOKIE_SETTINGS_EVENT, handleOpenSettings);
     window.addEventListener(COOKIE_CONSENT_CHANGED_EVENT, handleConsentChanged);
     return () => {
+      clearTimeout(initTimer);
       window.removeEventListener(OPEN_COOKIE_SETTINGS_EVENT, handleOpenSettings);
       window.removeEventListener(COOKIE_CONSENT_CHANGED_EVENT, handleConsentChanged);
     };
-  }, []);
+  }, [isCheckoutRoute]);
 
   useEffect(() => {
     if (!visible || !customizing) return;

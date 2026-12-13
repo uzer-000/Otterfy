@@ -286,10 +286,13 @@ export default function CustomizableWidgets({
   // Live 24-hour daily flow synchronization (00:00 - 23:59 in local timezone)
   useEffect(() => {
     let active = true;
-    let lastSync = 0;
+    const hasInitialToday = Boolean(hourlyData && hourlyData.length > 0);
+    const hasInitialYesterday = Boolean(periodStats?.yesterday?.hourlyData?.length);
+    let lastSync = hasInitialToday ? Date.now() : 0;
 
-    // Fetch yesterday once on mount since historical 24h data is static
+    // Only fetch yesterday if SSR didn't already supply it
     const fetchYesterdayOnce = async () => {
+      if (hasInitialYesterday) return;
       try {
         const mozNow = getMozambiqueDate();
         const yDate = new Date(mozNow.getTime() - 86400000);
@@ -305,7 +308,7 @@ export default function CustomizableWidgets({
       } catch {}
     };
 
-    fetchYesterdayOnce();
+    void fetchYesterdayOnce();
 
     const syncTodayFlow = async () => {
       if (document.visibilityState === 'hidden') return;
@@ -327,7 +330,9 @@ export default function CustomizableWidgets({
       }
     };
 
-    syncTodayFlow();
+    if (!hasInitialToday) {
+      void syncTodayFlow();
+    }
     // 90-second refresh instead of aggressive 15s to preserve Neon network transfer budget
     const interval = setInterval(syncTodayFlow, 90_000);
     const handleFocus = () => syncTodayFlow();
@@ -337,7 +342,7 @@ export default function CustomizableWidgets({
       clearInterval(interval);
       window.removeEventListener('focus', handleFocus);
     };
-  }, []);
+  }, [hourlyData, periodStats]);
 
   const getNextMilestone = (rev: number) => {
     if (rev < 50000) return { name: 'Pulseira Bronze (50K)', target: 50000, level: '50K', imageSrc: '/awards/50k.png' };

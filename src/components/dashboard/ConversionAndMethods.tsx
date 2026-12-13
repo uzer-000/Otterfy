@@ -67,9 +67,9 @@ export default function ConversionAndMethods({
         </div>
 
         {/* Mini Sparkline Chart */}
-        <div key={animationKey} className="h-[74px] w-full min-w-0 pt-2 otter-chart-animate otter-line-chart">
+        <div key={animationKey} className="h-[74px] w-full min-w-0 pt-2 otter-chart-animate otter-line-chart outline-none">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={sparklineData} margin={{ top: 6, right: 2, left: 2, bottom: 2 }}>
+            <AreaChart data={sparklineData} accessibilityLayer={false} style={{ outline: 'none' }} margin={{ top: 6, right: 2, left: 2, bottom: 2 }}>
               <defs>
                 <linearGradient id={conversionGradId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.44} />

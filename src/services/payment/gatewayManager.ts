@@ -7,6 +7,8 @@ import { EscalePayProvider } from './escalepay';
 
 const CONFIG_EMAIL_GATEWAYS = '__system_gateways__@otterfy.internal';
 let memoryGateways: StoredGatewayConfig[] | null = null;
+let memoryGatewaysExpiresAt = 0;
+const GATEWAYS_CACHE_TTL_MS = 60_000;
 
 export interface StoredGatewayConfig {
   id: string;
@@ -142,7 +144,7 @@ export function getAllGateways(): StoredGatewayConfig[] {
 }
 
 export async function getAllGatewaysAsync(): Promise<StoredGatewayConfig[]> {
-  if (memoryGateways && memoryGateways.length > 0) return memoryGateways;
+  if (memoryGateways && memoryGateways.length > 0 && memoryGatewaysExpiresAt > Date.now()) return memoryGateways;
   try {
     const row = await prisma.user.findUnique({
       where: { email: CONFIG_EMAIL_GATEWAYS },
@@ -152,11 +154,14 @@ export async function getAllGatewaysAsync(): Promise<StoredGatewayConfig[]> {
       const parsed = JSON.parse(row.avatarImage);
       if (Array.isArray(parsed) && parsed.length > 0) {
         memoryGateways = parsed;
+        memoryGatewaysExpiresAt = Date.now() + GATEWAYS_CACHE_TTL_MS;
         return parsed;
       }
     }
   } catch {}
-  return getAllGateways();
+  const local = getAllGateways();
+  memoryGatewaysExpiresAt = Date.now() + GATEWAYS_CACHE_TTL_MS;
+  return local;
 }
 
 export function saveGatewayConfig(
@@ -189,6 +194,7 @@ export function saveGatewayConfig(
   }
 
   memoryGateways = all;
+  memoryGatewaysExpiresAt = Date.now() + GATEWAYS_CACHE_TTL_MS;
 
   // Persist to Neon DB asynchronously so changes are immediately live across all serverless instances
   prisma.user.upsert({

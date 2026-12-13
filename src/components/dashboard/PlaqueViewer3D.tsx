@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+const subscribeNoop = () => () => {};
 
 export interface ModelVariant {
   name: string;
@@ -51,18 +54,25 @@ export default function PlaqueViewer3D({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [activeModelUrl, setActiveModelUrl] = useState<string | undefined>(
-    modelUrl || variants?.[0]?.modelGlb
+  const [selectedVariantUrl, setSelectedVariantUrl] = useState<string | undefined>(undefined);
+  const activeModelUrl =
+    (selectedVariantUrl && variants?.some((v) => v.modelGlb === selectedVariantUrl)
+      ? selectedVariantUrl
+      : undefined) ||
+    modelUrl ||
+    variants?.[0]?.modelGlb;
+
+  const isClient = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
   );
-
-  useEffect(() => {
-    setActiveModelUrl(modelUrl || variants?.[0]?.modelGlb);
-  }, [modelUrl, variants]);
-
-  const [loading, setLoading] = useState(Boolean(activeModelUrl));
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [loadError, setLoadError] = useState(false);
-  const [is3DReady, setIs3DReady] = useState(false);
+  const [modelStatus, setModelStatus] = useState<{ url?: string; ready: boolean; error: boolean }>({
+    ready: false,
+    error: false,
+  });
+  const is3DReady = Boolean(activeModelUrl && modelStatus.url === activeModelUrl && modelStatus.ready);
+  const loadError = Boolean(activeModelUrl && modelStatus.url === activeModelUrl && modelStatus.error);
 
   // 2D Card Tilt State for Fallback or 2D awards (Celular WhatsApp)
   const [cardTilt, setCardTilt] = useState({ rotateX: 0, rotateY: 0, shineX: 50, shineY: 50 });
@@ -164,9 +174,7 @@ export default function PlaqueViewer3D({
 
   // Initialize Three.js WebGL Scene if activeModelUrl exists
   useEffect(() => {
-    if (!activeModelUrl) {
-      setLoading(false);
-      setIs3DReady(false);
+    if (!isClient || !activeModelUrl) {
       return;
     }
 
@@ -176,19 +184,16 @@ export default function PlaqueViewer3D({
 
     let animationFrameId: number;
     let renderer: THREE.WebGLRenderer | null = null;
-
-    setIs3DReady(false);
-    setLoading(true);
-    setLoadProgress(15);
-    setLoadError(false);
+    let resizeObserver: ResizeObserver | null = null;
+    let cancelled = false;
 
     // 1. Scene
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
     // 2. Camera (narrow FOV 38 for realistic luxury portrait view)
-    const width = container.clientWidth || 400;
-    const height = container.clientHeight || 360;
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 50);
     cameraRef.current = camera;
 
@@ -238,6 +243,7 @@ export default function PlaqueViewer3D({
     loader.load(
       activeModelUrl,
       (gltf) => {
+        if (cancelled) return;
         const root = gltf.scene;
         modelRef.current = root;
 
@@ -257,7 +263,7 @@ export default function PlaqueViewer3D({
           }
         });
 
-        // Center model
+        // Center model and frame cleanly inside both X and Y axes
         const box = new THREE.Box3().setFromObject(root);
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
@@ -266,27 +272,25 @@ export default function PlaqueViewer3D({
         root.position.y = -center.y;
         root.position.z = -center.z;
 
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const distance = maxDim * (type === 'bracelet' ? 2.3 : 2.15);
+        const aspect = Math.max(container.clientWidth, 1) / Math.max(container.clientHeight, 1);
+        const vFovRad = THREE.MathUtils.degToRad(camera.fov / 2);
+        const hFovTan = Math.tan(vFovRad) * aspect;
+        const fitHeightDist = Math.max(size.y, 0.001) / 2 / Math.tan(vFovRad);
+        const fitWidthDist = Math.max(size.x, 0.001) / 2 / Math.max(hFovTan, 0.001);
+        const baseDist = Math.max(fitHeightDist, fitWidthDist, size.z);
+        const distance = baseDist * (type === 'bracelet' ? 1.48 : 1.38);
 
         camera.position.set(0, 0, distance);
         camera.lookAt(0, 0, 0);
 
         scene.add(root);
-        setIs3DReady(true);
-        setLoading(false);
+        setModelStatus({ url: activeModelUrl, ready: true, error: false });
       },
-      (xhr) => {
-        if (xhr.total > 0) {
-          setLoadProgress(Math.min(99, Math.round((xhr.loaded / xhr.total) * 100)));
-        } else {
-          setLoadProgress((prev) => Math.min(95, prev + 20));
-        }
-      },
+      undefined,
       (err) => {
+        if (cancelled) return;
         console.warn('Erro ao carregar modelo 3D GLB:', err);
-        setLoading(false);
-        setLoadError(true);
+        setModelStatus({ url: activeModelUrl, ready: false, error: true });
       }
     );
 
@@ -315,20 +319,26 @@ export default function PlaqueViewer3D({
     };
     animate();
 
-    // 7. Resize handler
+    // 7. Resize handler (keeps Y and X axes proportional on mobile & PC)
     const handleResize = () => {
       if (!container || !renderer || !camera) return;
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+      const w = Math.max(container.clientWidth, 1);
+      const h = Math.max(container.clientHeight, 1);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(container);
+    }
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
       if (modelRef.current) {
         modelRef.current.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
@@ -345,21 +355,23 @@ export default function PlaqueViewer3D({
       renderer?.dispose();
       scene.clear();
     };
-  }, [activeModelUrl, type]);
+  }, [isClient, activeModelUrl, type]);
 
   const formattedTarget = targetAmount > 0 ? `${targetAmount.toLocaleString('pt-MZ')} MT` : '0 MT';
 
-  return (
+  if (!isClient) return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200 select-none"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 overflow-y-auto bg-slate-900/50 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-200 select-none"
       onClick={onClose}
     >
       {/* Modal Shell with full Light & Dark high-contrast support */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[460px] sm:max-w-[490px] rounded-[28px] border border-slate-200 dark:border-white/10 bg-white dark:bg-[#08070D] p-6 sm:p-7 flex flex-col items-center overflow-hidden shadow-2xl text-slate-900 dark:text-white"
+        className="my-auto relative w-full max-w-[440px] sm:max-w-[500px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] overflow-y-auto custom-scrollbar rounded-[24px] sm:rounded-[28px] border border-slate-200 dark:border-white/10 bg-white dark:bg-[#08070D] p-5 sm:p-7 flex flex-col items-center shadow-2xl text-slate-900 dark:text-white"
         style={{
           boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.35), 0 0 50px -10px rgba(139, 92, 246, 0.25)',
         }}
@@ -435,7 +447,7 @@ export default function PlaqueViewer3D({
                 <button
                   key={v.modelGlb}
                   type="button"
-                  onClick={() => setActiveModelUrl(v.modelGlb)}
+                  onClick={() => setSelectedVariantUrl(v.modelGlb)}
                   className={`px-3.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
                     isSelected
                       ? 'bg-violet-600 text-white dark:bg-white dark:text-black shadow-md'
@@ -465,7 +477,7 @@ export default function PlaqueViewer3D({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerLeave}
           onDoubleClick={handleResetAngle}
-          className="relative z-20 w-full h-[330px] sm:h-[350px] flex items-center justify-center cursor-grab active:cursor-grabbing select-none overflow-visible"
+          className="relative z-20 w-full h-[270px] sm:h-[340px] py-2 flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
         >
           {/* WebGL 3D Model Canvas (when activeModelUrl is present and loaded) */}
           {activeModelUrl && (
@@ -473,15 +485,15 @@ export default function PlaqueViewer3D({
               ref={canvasRef}
               style={{ touchAction: 'none' }}
               className={`w-full h-full block relative z-10 transition-opacity duration-300 ${
-                is3DReady && !loading ? 'opacity-100' : 'opacity-0'
+                is3DReady ? 'opacity-100' : 'opacity-0'
               }`}
             />
           )}
 
-          {/* 3D Card Parallax (for 2D awards like celular whatsapp, or while 3D GLB is loading) */}
+          {/* 2D Parallax Preview (shown for 2D awards or seamlessly until 3D model is ready) */}
           {(!activeModelUrl || !is3DReady || loadError) && (
             <div
-              className="relative w-64 h-80 flex items-center justify-center transition-transform duration-100 ease-out z-10"
+              className="relative w-52 h-[220px] sm:w-64 sm:h-[280px] flex items-center justify-center transition-transform duration-100 ease-out z-10"
               style={{
                 perspective: '1000px',
                 transformStyle: 'preserve-3d',
@@ -506,21 +518,6 @@ export default function PlaqueViewer3D({
                   background: `radial-gradient(circle at ${cardTilt.shineX}% ${cardTilt.shineY}%, rgba(255,255,255,0.7) 0%, transparent 60%)`,
                 }}
               />
-            </div>
-          )}
-
-          {/* Loading Indicator for 3D GLB */}
-          {loading && (
-            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center space-y-3 pointer-events-none">
-              <div className="w-10 h-10 rounded-2xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-600 dark:text-violet-400">
-                <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth={4} />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                </svg>
-              </div>
-              <span className="text-[11px] font-mono font-bold text-violet-700 dark:text-violet-300">
-                Carregando 3D ({loadProgress}%)
-              </span>
             </div>
           )}
         </div>
@@ -624,6 +621,7 @@ export default function PlaqueViewer3D({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

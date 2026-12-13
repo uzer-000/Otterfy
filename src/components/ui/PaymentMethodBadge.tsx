@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 
 export type PaymentMethodType = 'MPESA' | 'EMOLA' | 'STRIPE' | 'CARD' | 'EMIS' | 'PAYFAST' | 'BANK' | 'ZENOFY' | 'E2PAYMENT' | 'ESCALEPAY' | 'LOJOU';
 
@@ -138,11 +137,13 @@ export default function PaymentMethodBadge({
         className={`${dims.box} rounded-lg bg-white shadow-sm flex items-center justify-center p-0.5 overflow-hidden shrink-0 border border-slate-200`}
       >
         {config.logoSrc && !imgError ? (
-          <Image
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
             src={config.logoSrc}
             alt={config.label}
             width={dims.img}
             height={dims.img}
+            decoding="async"
             className="w-full h-full object-contain"
             onError={() => setImgError(true)}
           />
@@ -238,11 +239,13 @@ export function PaymentMethodOptionCard({
           style={{ borderColor: selected ? brandAccent : undefined }}
         >
           {logo ? (
-            <Image
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
               src={logo}
               alt={title}
               width={48}
               height={48}
+              decoding="async"
               className="w-full h-full object-cover rounded-lg"
             />
           ) : (
@@ -296,35 +299,37 @@ export function PaymentMethodOptionCard({
     <button
       type="button"
       onClick={onSelect}
-      className={`relative w-full p-3 sm:p-3.5 rounded-2xl border-2 transition-all duration-200 text-left flex items-center justify-between gap-3 cursor-pointer select-none group min-w-0 ${
+      className={`relative w-full p-2.5 sm:p-3 rounded-xl border-2 transition-colors text-left flex items-center justify-between gap-2 cursor-pointer select-none group min-w-0 ${
         selected
           ? isMpesa
-            ? forceLight ? 'border-[#E60000] bg-red-50/90 shadow-md shadow-[#E60000]/10 ring-2 ring-[#E60000]/25' : 'border-[#E60000] bg-red-50/90 dark:bg-red-950/30 shadow-md shadow-[#E60000]/10 ring-2 ring-[#E60000]/25'
+            ? forceLight ? 'border-[#E60000] bg-red-50/90 shadow-sm ring-1 ring-[#E60000]/20' : 'border-[#E60000] bg-red-50/90 dark:bg-red-950/30 shadow-sm ring-1 ring-[#E60000]/20'
             : isEmola
-              ? forceLight ? 'border-[#FF6600] bg-orange-50/90 shadow-md shadow-[#FF6600]/10 ring-2 ring-[#FF6600]/25' : 'border-[#FF6600] bg-orange-50/90 dark:bg-orange-950/30 shadow-md shadow-[#FF6600]/10 ring-2 ring-[#FF6600]/25'
+              ? forceLight ? 'border-[#FF6600] bg-orange-50/90 shadow-sm ring-1 ring-[#FF6600]/20' : 'border-[#FF6600] bg-orange-50/90 dark:bg-orange-950/30 shadow-sm ring-1 ring-[#FF6600]/20'
               : isBank
-                ? forceLight ? 'border-emerald-600 bg-emerald-50/90 shadow-md shadow-emerald-600/10 ring-2 ring-emerald-600/25' : 'border-emerald-600 bg-emerald-50/90 dark:bg-emerald-950/30 shadow-md shadow-emerald-600/10 ring-2 ring-emerald-600/25'
-                : forceLight ? 'border-violet-600 bg-violet-50/90 shadow-md shadow-violet-600/10 ring-2 ring-violet-600/25' : 'border-violet-600 bg-violet-50/90 dark:bg-violet-950/30 shadow-md shadow-violet-600/10 ring-2 ring-violet-600/25'
-          : forceLight ? 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50' : 'border-slate-200 dark:border-[#252033] bg-white dark:bg-[#121018] hover:border-slate-300 dark:hover:border-[#352D48] hover:bg-slate-50/50 dark:hover:bg-[#16131F]'
+                ? forceLight ? 'border-emerald-600 bg-emerald-50/90 shadow-sm ring-1 ring-emerald-600/20' : 'border-emerald-600 bg-emerald-50/90 dark:bg-emerald-950/30 shadow-sm ring-1 ring-emerald-600/20'
+                : forceLight ? 'border-violet-600 bg-violet-50/90 shadow-sm ring-1 ring-violet-600/20' : 'border-violet-600 bg-violet-50/90 dark:bg-violet-950/30 shadow-sm ring-1 ring-violet-600/20'
+          : forceLight ? 'border-slate-200 bg-white hover:border-slate-300' : 'border-slate-200 dark:border-[#252033] bg-white dark:bg-[#121018] hover:border-slate-300 dark:hover:border-[#352D48]'
       } ${className}`}
     >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         {/* Prominent Logo Container */}
         <div
-          className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl p-1 bg-white shadow-xs flex items-center justify-center shrink-0 border-2 transition-transform duration-200 group-hover:scale-105 overflow-hidden ${
+          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-lg p-0.5 bg-white flex items-center justify-center shrink-0 border overflow-hidden ${
             selected
-              ? 'shadow-md border-transparent'
+              ? 'border-transparent'
               : forceLight ? 'border-slate-200' : 'border-slate-200 dark:border-white/15'
           }`}
           style={{ borderColor: selected ? brandAccent : undefined }}
         >
           {logo ? (
-            <Image
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
               src={logo}
               alt={title}
-              width={48}
-              height={48}
-              className="w-full h-full object-cover rounded-lg"
+              width={40}
+              height={40}
+              decoding="async"
+              className="w-full h-full object-cover rounded-md"
             />
           ) : (
             <svg className="w-6 h-6 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

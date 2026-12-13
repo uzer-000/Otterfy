@@ -28,7 +28,13 @@ export function isAdminEmail(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === ADMIN_EMAIL);
 }
 
+let adminCloudStateCache: { data: AdminCloudState; expiresAt: number } | null = null;
+const ADMIN_STATE_CACHE_TTL_MS = 30_000;
+
 export async function getAdminCloudState(): Promise<AdminCloudState> {
+  if (adminCloudStateCache && adminCloudStateCache.expiresAt > Date.now()) {
+    return adminCloudStateCache.data;
+  }
   try {
     const row = await prisma.user.findUnique({
       where: { email: SYSTEM_ADMIN_STATE_EMAIL },
@@ -36,10 +42,12 @@ export async function getAdminCloudState(): Promise<AdminCloudState> {
     });
     if (row?.avatarImage) {
       const parsed = JSON.parse(row.avatarImage);
-      return {
+      const data: AdminCloudState = {
         users: parsed?.users && typeof parsed.users === 'object' ? parsed.users : {},
         products: parsed?.products && typeof parsed.products === 'object' ? parsed.products : {},
       };
+      adminCloudStateCache = { data, expiresAt: Date.now() + ADMIN_STATE_CACHE_TTL_MS };
+      return data;
     }
   } catch {
     // ignore
@@ -48,6 +56,7 @@ export async function getAdminCloudState(): Promise<AdminCloudState> {
 }
 
 export async function saveAdminCloudState(state: AdminCloudState): Promise<void> {
+  adminCloudStateCache = { data: state, expiresAt: Date.now() + ADMIN_STATE_CACHE_TTL_MS };
   const serialized = JSON.stringify(state);
   try {
     await prisma.user.upsert({

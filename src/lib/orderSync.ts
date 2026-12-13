@@ -100,7 +100,7 @@ export async function syncPendingOrdersLifecycle(options?: { force?: boolean }) 
         status: 'PENDING',
         createdAt: { gte: cutoffDate },
       },
-      take: 50,
+      take: 20,
       orderBy: { createdAt: 'desc' },
       include: {
         transaction: true,
