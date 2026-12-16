@@ -341,13 +341,12 @@ export default function AwardsPage() {
     return () => window.removeEventListener('orders_updated', loadRevenue);
   }, []);
 
-  // Filtered milestones excluding starter for progress counting; primary physical award target starts at 50K
+  // Progressive milestones starting from 25K up to 10M (excluding starter 0 MT)
   const progressiveMilestones = MILESTONES.filter((m) => m.target > 0);
-  const physicalAwardMilestones = MILESTONES.filter((m) => m.target >= 50000);
   const conqueredCount = progressiveMilestones.filter((m) => totalRevenue >= m.target).length;
   const nextMilestone =
-    physicalAwardMilestones.find((m) => totalRevenue < m.target) ||
-    physicalAwardMilestones[physicalAwardMilestones.length - 1];
+    progressiveMilestones.find((m) => totalRevenue < m.target) ||
+    progressiveMilestones[progressiveMilestones.length - 1];
 
   const remainingAmount = Math.max(0, nextMilestone.target - totalRevenue);
   const progressToNextLabel =
@@ -445,18 +444,43 @@ export default function AwardsPage() {
 
           return (
             <div key={milestone.id} className="relative group">
-              {/* Conector vertical entre este marco e o próximo (sólido roxo até o marco atual, pontilhado abaixo) */}
-              {!isLast && (
-                <div
-                  className={`absolute -left-9 sm:-left-14 top-12 -bottom-8 -translate-x-1/2 w-[2px] pointer-events-none ${
-                    isConquered
-                      ? 'bg-gradient-to-b from-violet-600 to-violet-500'
-                      : isCurrentTarget
-                      ? 'border-l-2 border-dashed border-slate-300 dark:border-[#2C253D]'
-                      : 'border-l-2 border-dashed border-slate-200 dark:border-[#221D2F]'
-                  }`}
-                />
-              )}
+              {/* Conector vertical entre este marco e o próximo (avança proporcionalmente conforme o faturamento atual) */}
+              {!isLast && (() => {
+                const nextItem = MILESTONES[idx + 1];
+                const span = Math.max(1, nextItem.target - milestone.target);
+                const segmentFillPercent =
+                  totalRevenue >= nextItem.target
+                    ? 100
+                    : totalRevenue > milestone.target
+                    ? Math.max(0, Math.min(100, ((totalRevenue - milestone.target) / span) * 100))
+                    : 0;
+
+                return (
+                  <div
+                    className="absolute -left-9 sm:-left-14 top-12 -bottom-8 -translate-x-1/2 w-[2px] pointer-events-none"
+                  >
+                    {totalRevenue >= nextItem.target ? (
+                      <div className="w-full h-full bg-gradient-to-b from-violet-600 to-violet-500" />
+                    ) : (
+                      <>
+                        <div
+                          className={`w-full h-full border-l-2 border-dashed ${
+                            isCurrentTarget || isConquered
+                              ? 'border-slate-300 dark:border-[#2C253D]'
+                              : 'border-slate-200 dark:border-[#221D2F]'
+                          }`}
+                        />
+                        {segmentFillPercent > 0 && (
+                          <div
+                            className="absolute top-0 left-0 w-[2px] bg-gradient-to-b from-violet-600 via-fuchsia-500 to-violet-400 rounded-full shadow-[0_0_8px_rgba(139,92,246,0.55)] transition-all duration-500"
+                            style={{ height: `${segmentFillPercent}%` }}
+                          />
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Nó do Timeline à Esquerda */}
               <div

@@ -120,10 +120,9 @@ export default function AwardsModal({ isOpen, onClose, currentRevenue }: AwardsM
 
   if (!isOpen) return null;
 
-  const physicalMilestones = MILESTONES.filter((m) => m.target >= 50000);
+  const progressiveMilestones = MILESTONES.filter((m) => m.target > 0);
   const nextMilestone =
-    physicalMilestones.find((m) => m.target > currentRevenue) ||
-    MILESTONES.find((m) => m.target > currentRevenue) ||
+    progressiveMilestones.find((m) => m.target > currentRevenue) ||
     MILESTONES[MILESTONES.length - 1];
   const targetAmount = nextMilestone.target;
   const remainingAmount = Math.max(0, targetAmount - currentRevenue);

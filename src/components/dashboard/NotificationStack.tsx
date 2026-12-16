@@ -185,21 +185,48 @@ export default function NotificationStack() {
   const isLight = theme === 'light';
 
   /* ── Cálculo de altura da lista aberta a partir da viewport ── */
+  const [viewportH, setViewportH] = useState<number>(800);
+  const [panelTop, setPanelTop] = useState<number>(70);
+  const [isAnimatingCollapse, setIsAnimatingCollapse] = useState(false);
+
   const computeHeight = useCallback((): number => {
     if (rowOpen) {
-      const fullH = items.length * (CARD_H + GAP) + EXPANDED_TOP_PAD;
-      if (stackRef.current) {
-        const top = stackRef.current.getBoundingClientRect().top;
-        const available = window.innerHeight - top - 24;
-        return Math.max(120, Math.min(fullH, available));
-      }
-      return Math.max(120, Math.min(fullH, 500));
+      const fullH = items.length * (CARD_H + GAP) + EXPANDED_TOP_PAD + 8;
+      const available = viewportH - panelTop - 58;
+      return Math.max(120, Math.min(fullH, available));
     }
-    return items.length > 0 ? CARD_H + PEEK_VISIBLE * 10 : 0;
-  }, [rowOpen, items.length]);
+    return items.length > 0 ? CARD_H + PEEK_VISIBLE * 10 + 18 : 0;
+  }, [rowOpen, items.length, viewportH, panelTop]);
 
-  const [stackHeight, setStackHeight] = useState<number>(CARD_H + PEEK_VISIBLE * 10);
-  const [panelTop, setPanelTop] = useState<number>(70);
+  const stackHeight = computeHeight();
+
+  useEffect(() => {
+    if (!isAnimatingCollapse) return;
+    const timer = setTimeout(() => {
+      setIsAnimatingCollapse(false);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [isAnimatingCollapse]);
+
+  const collapseRowSmoothly = useCallback(() => {
+    if (!rowOpenRef.current) return;
+    setIsAnimatingCollapse(true);
+    if (stackRef.current && stackRef.current.scrollTop > 0) {
+      try {
+        stackRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch {
+        stackRef.current.scrollTop = 0;
+      }
+    }
+    setRowOpen(false);
+  }, []);
+
+  const closePanelSmoothly = useCallback(() => {
+    if (rowOpenRef.current) {
+      collapseRowSmoothly();
+    }
+    setPanelOpen(false);
+  }, [collapseRowSmoothly]);
 
   /* ── Calcula a posição Y exata logo abaixo do header (cobre safe-area + barra dupla no mobile) ── */
   const computePanelTop = useCallback((): number => {
@@ -442,34 +469,36 @@ export default function NotificationStack() {
         setRowOpen(false);
       },
       close() {
-        setPanelOpen(false);
-        setRowOpen(false);
+        closePanelSmoothly();
       },
     };
     return () => {
       delete window.NotifStack;
     };
-  }, [triggerLiveNotification]);
+  }, [triggerLiveNotification, closePanelSmoothly]);
 
   /* ── Recalcular posição vertical e altura no redimensionamento (NÃO fecha ao clicar fora — só fecha no sininho/botão fechar!) ── */
   useEffect(() => {
     const syncLayout = () => {
+      setViewportH(window.innerHeight);
       setPanelTop(computePanelTop());
-      if (rowOpen) setStackHeight(computeHeight());
     };
-    syncLayout();
+    const raf = requestAnimationFrame(syncLayout);
     window.addEventListener('resize', syncLayout);
     window.addEventListener('orientationchange', syncLayout);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener('resize', syncLayout);
       window.removeEventListener('orientationchange', syncLayout);
     };
-  }, [rowOpen, computeHeight, computePanelTop]);
+  }, [computePanelTop]);
 
   useEffect(() => {
-    setPanelTop(computePanelTop());
-    setStackHeight(computeHeight());
-  }, [panelOpen, panelTop, rowOpen, items.length, computeHeight, computePanelTop]);
+    const raf = requestAnimationFrame(() => {
+      setPanelTop(computePanelTop());
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [panelOpen, rowOpen, items.length, computePanelTop]);
 
   return (
     <div ref={widgetRef} className="relative inline-flex flex-col items-end z-50">
@@ -478,11 +507,11 @@ export default function NotificationStack() {
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          setPanelOpen((prev) => {
-            const next = !prev;
-            if (!next) setRowOpen(false);
-            return next;
-          });
+          if (panelOpen) {
+            closePanelSmoothly();
+          } else {
+            setPanelOpen(true);
+          }
         }}
         aria-label="Notificações"
         aria-expanded={panelOpen}
@@ -530,12 +559,21 @@ export default function NotificationStack() {
       {/* ─ NOTIFICAÇÕES EM GLASS FLUTUANTE (ESTILO iOS STACKING AO VIVO) ─ */}
       {/* Mobile (< md): centralizado na tela e sempre abaixo da barra superior (sininho 100% livre). Desktop (md+): alinhado à direita. */}
       <div
-        className={`fixed left-0 right-0 mx-auto w-[calc(100vw-20px)] max-w-[360px] md:left-auto md:right-8 md:mx-0 md:w-[350px] md:max-w-[350px] transition-all duration-300 ease-out ${
-          panelOpen
-            ? 'opacity-100 visible scale-100 pointer-events-auto translate-y-0'
-            : 'opacity-0 invisible scale-95 pointer-events-none -translate-y-2'
-        } origin-top md:origin-top-right`}
-        style={{ top: `${panelTop}px`, zIndex: 70 }}
+        aria-hidden={!panelOpen}
+        className={`fixed left-0 right-0 mx-auto w-[calc(100vw-20px)] max-w-[360px] md:left-auto md:right-8 md:mx-0 md:w-[350px] md:max-w-[350px] origin-top md:origin-top-right ${
+          panelOpen ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+        style={{
+          top: `${panelTop}px`,
+          zIndex: 70,
+          opacity: panelOpen ? 1 : 0,
+          transform: panelOpen ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, -10px, 0) scale(0.96)',
+          visibility: panelOpen ? 'visible' : 'hidden',
+          transition: panelOpen
+            ? 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s'
+            : 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 280ms',
+          willChange: 'opacity, transform',
+        }}
       >
         {/* Barra superior flutuante leve */}
         <div className="flex items-center justify-between gap-2 px-3 py-1 mb-2">
@@ -543,28 +581,11 @@ export default function NotificationStack() {
             {items.length} {items.length === 1 ? 'venda aprovada' : 'vendas aprovadas'}
           </span>
           <div className="flex items-center gap-1.5">
-            {rowOpen && items.length > 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRowOpen(false);
-                }}
-                className={`text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full border backdrop-blur-xl transition-colors cursor-pointer ${
-                  isLight
-                    ? 'bg-white/80 hover:bg-white border-white/80 text-slate-600 hover:text-slate-900 shadow-sm'
-                    : 'bg-white/[0.09] hover:bg-white/[0.16] border-white/15 text-slate-300 hover:text-white'
-                }`}
-              >
-                Mostrar menos
-              </button>
-            )}
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setPanelOpen(false);
-                setRowOpen(false);
+                closePanelSmoothly();
               }}
               aria-label="Fechar notificações"
               title="Fechar notificações"
@@ -593,22 +614,27 @@ export default function NotificationStack() {
             Sem notificações recentes
           </div>
         ) : (
-          /* Container da pilha: overflow-visible em row para o drop-in iOS e sombras nunca cortarem */
+          /* Container da pilha: transição suave tanto ao abrir quanto ao retrair */
           <div
             ref={stackRef}
             onClick={(e) => {
               e.stopPropagation();
-              if (!rowOpen) setRowOpen(true);
+              if (!rowOpen) {
+                setIsAnimatingCollapse(false);
+                setRowOpen(true);
+              }
             }}
             style={{
               height: `${stackHeight}px`,
-              transition: 'height 0.38s cubic-bezier(0.22, 1, 0.36, 1)',
+              transition: 'height 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
               scrollbarWidth: 'none',
             }}
-            className={`relative transition-[height] ${
+            className={`relative ${
               rowOpen
-                ? 'overflow-y-auto overflow-x-hidden cursor-default pr-0.5'
-                : 'cursor-pointer overflow-visible'
+                ? 'overflow-y-auto overflow-x-hidden cursor-default'
+                : isAnimatingCollapse
+                ? 'overflow-hidden cursor-pointer'
+                : 'overflow-visible cursor-pointer'
             } [&::-webkit-scrollbar]:hidden`}
           >
             {items.map((n, i) => {
@@ -617,35 +643,47 @@ export default function NotificationStack() {
               let op: number;
               const isBehind = !rowOpen && i > 0;
               const isEntering = Boolean(enteringIds[n.id]);
+              const useBlur = rowOpen || i < PEEK_VISIBLE + 1;
 
               if (rowOpen) {
-                tx = `translateY(${EXPANDED_TOP_PAD + i * (CARD_H + GAP)}px) scale(1)`;
+                tx = `translate3d(0, ${EXPANDED_TOP_PAD + i * (CARD_H + GAP)}px, 0) scale(1)`;
                 op = 1;
               } else if (i < PEEK_VISIBLE) {
-                tx = `translateY(${i * 10}px) scale(${1 - i * 0.045})`;
+                tx = `translate3d(0, ${i * 10}px, 0) scale(${1 - i * 0.045})`;
                 op = 1 - i * 0.28;
               } else {
-                tx = `translateY(${PEEK_VISIBLE * 10}px) scale(${1 - PEEK_VISIBLE * 0.045})`;
+                tx = `translate3d(0, ${PEEK_VISIBLE * 10}px, 0) scale(${1 - PEEK_VISIBLE * 0.045})`;
                 op = 0;
               }
 
               return (
                 <div
                   key={n.id}
+                  onClick={(e) => {
+                    if (rowOpen && i === 0) {
+                      e.stopPropagation();
+                      collapseRowSmoothly();
+                    }
+                  }}
                   style={{
                     transform: tx,
                     opacity: op,
                     zIndex: zIdx,
                     height: `${CARD_H}px`,
                     pointerEvents: !rowOpen && i >= PEEK_VISIBLE ? 'none' : 'auto',
+                    willChange: 'transform, opacity',
                     transition:
-                      'transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease',
+                      'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
-                  className="absolute inset-x-2.5 top-0"
+                  className={`absolute inset-x-2.5 top-0 ${
+                    rowOpen && i === 0 ? 'cursor-pointer' : ''
+                  }`}
                 >
                   {/* Superfície interna do card: executa animação de queda/ping iOS sem conflitar com o transform do stack */}
                   <div
-                    className={`w-full h-full rounded-2xl px-3 py-2.5 flex items-center gap-3 backdrop-blur-2xl saturate-[190%] border transition-shadow duration-500 ${
+                    className={`w-full h-full rounded-2xl px-3 py-2.5 flex items-center gap-3 ${
+                      useBlur ? 'backdrop-blur-2xl saturate-[190%] ' : ''
+                    }border transition-shadow duration-500 ${
                       isEntering
                         ? rowOpen
                           ? 'otter-ios-notif-enter-expanded '

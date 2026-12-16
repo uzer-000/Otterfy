@@ -345,7 +345,8 @@ export default function CustomizableWidgets({
   }, [hourlyData, periodStats]);
 
   const getNextMilestone = (rev: number) => {
-    if (rev < 50000) return { name: 'Pulseira Bronze (50K)', target: 50000, level: '50K', imageSrc: '/awards/50k.png' };
+    if (rev < 25000) return { name: 'Grupo Network WhatsApp (25K)', target: 25000, level: '25K', imageSrc: '/awards/whatsapp_25k.svg' };
+    if (rev < 50000) return { name: 'Pulseiras Otterfy (50K)', target: 50000, level: '50K', imageSrc: '/awards/50k.png' };
     if (rev < 100000) return { name: 'Placa Prata (100K)', target: 100000, level: '100K', imageSrc: '/awards/100k.png' };
     if (rev < 500000) return { name: 'Placa Ouro (500K)', target: 500000, level: '500K', imageSrc: '/awards/500k.png' };
     if (rev < 1000000) return { name: 'Placa Diamante (1M)', target: 1000000, level: '1M', imageSrc: '/awards/1m.png' };

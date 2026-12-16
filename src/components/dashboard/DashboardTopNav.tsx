@@ -632,14 +632,15 @@ export default function DashboardTopNav() {
     };
   }, []);
 
-  // Dynamic Milestone calculation (6 marcos oficiais Otterfy)
+  // Dynamic Milestone calculation (7 marcos oficiais Otterfy: 25K -> 10M)
   const getNextMilestone = (rev: number) => {
-    if (rev < 50000) return { name: 'Pulseira Bronze', target: 50000, tag: '1/6', image: '/awards/50k.png' };
-    if (rev < 100000) return { name: 'Placa Prata', target: 100000, tag: '2/6', image: '/awards/100k.png' };
-    if (rev < 500000) return { name: 'Placa Ouro', target: 500000, tag: '3/6', image: '/awards/500k.png' };
-    if (rev < 1000000) return { name: 'Placa Diamante', target: 1000000, tag: '4/6', image: '/awards/1m.png' };
-    if (rev < 5000000) return { name: 'Placa Black', target: 5000000, tag: '5/6', image: '/awards/5m.png' };
-    return { name: 'Placa Titan', target: 10000000, tag: '6/6', image: '/awards/10m.png' };
+    if (rev < 25000) return { name: 'Grupo VIP WhatsApp', target: 25000, tag: '1/7', image: '/awards/whatsapp_25k.svg' };
+    if (rev < 50000) return { name: 'Pulseiras Otterfy', target: 50000, tag: '2/7', image: '/awards/50k.png' };
+    if (rev < 100000) return { name: 'Placa Prata', target: 100000, tag: '3/7', image: '/awards/100k.png' };
+    if (rev < 500000) return { name: 'Placa Ouro', target: 500000, tag: '4/7', image: '/awards/500k.png' };
+    if (rev < 1000000) return { name: 'Placa Diamante', target: 1000000, tag: '5/7', image: '/awards/1m.png' };
+    if (rev < 5000000) return { name: 'Placa Black', target: 5000000, tag: '6/7', image: '/awards/5m.png' };
+    return { name: 'Placa Titan', target: 10000000, tag: '7/7', image: '/awards/10m.png' };
   };
   const nextMilestone = getNextMilestone(totalRevenue);
   const milestoneProgressLabel = formatProgressPercent(totalRevenue, nextMilestone.target);
