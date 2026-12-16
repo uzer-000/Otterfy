@@ -1066,14 +1066,52 @@ body {
 }
 
 /* ==========================================================================
+   OTTERFY DASHBOARD ATMOSPHERIC CANVAS (Gradiente Roxo Não-Uniforme Esq -> Dir)
+   ========================================================================== */
+.otter-dashboard-canvas {
+  background-color: #06040C;
+  background-image:
+    radial-gradient(ellipse 58% 52% at 92% 18%, rgba(167, 139, 250, 0.16) 0%, rgba(124, 58, 237, 0.08) 42%, transparent 74%),
+    radial-gradient(ellipse 46% 56% at 88% 64%, rgba(196, 181, 253, 0.10) 0%, rgba(109, 40, 217, 0.06) 46%, transparent 78%),
+    radial-gradient(ellipse 52% 44% at 46% 96%, rgba(91, 33, 182, 0.16) 0%, transparent 70%),
+    radial-gradient(ellipse 44% 55% at 12% 28%, rgba(76, 29, 149, 0.11) 0%, transparent 72%),
+    linear-gradient(106deg, #06040C 0%, #0A0716 30%, #140D2C 66%, #201444 100%);
+  background-repeat: no-repeat;
+}
+
+[data-theme="light"] .otter-dashboard-canvas {
+  background-color: #ECE7FA;
+  background-image:
+    radial-gradient(ellipse 56% 52% at 90% 18%, rgba(139, 92, 246, 0.16) 0%, rgba(167, 139, 250, 0.07) 45%, transparent 76%),
+    radial-gradient(ellipse 48% 52% at 82% 72%, rgba(196, 181, 253, 0.22) 0%, transparent 74%),
+    radial-gradient(ellipse 48% 44% at 18% 85%, rgba(124, 58, 237, 0.08) 0%, transparent 70%),
+    linear-gradient(106deg, #E8E1FA 0%, #EFEAFB 36%, #F4F0FD 70%, #E5DCFA 100%);
+  background-repeat: no-repeat;
+}
+
+.otter-topnav {
+  background-color: rgba(8, 6, 16, 0.52);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+[data-theme="light"] .otter-topnav {
+  background-color: rgba(247, 244, 254, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* ==========================================================================
    OTTERFY WIDGET CARD GRADIENT (Ambient Fade Grading)
    Gradiente suave e gradual no topo de cada widget da Otterfy (inspirado no print).
    Destaque roxo/violeta signature, com calibragem premium para Dark & Light mode.
    ========================================================================== */
 .otter-widget-card {
   position: relative;
-  background-color: var(--bg-surface, #121016);
-  border: 1px solid var(--border-color, #1E1B26);
+  background-color: rgba(17, 14, 28, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(139, 92, 246, 0.14);
   border-top-color: rgba(167, 139, 250, 0.42) !important;
   background-image: 
     radial-gradient(120% 90% at 50% 0%, rgba(139, 92, 246, 0.22) 0%, rgba(124, 58, 237, 0.08) 38%, transparent 75%),
@@ -1095,10 +1133,12 @@ body {
   box-shadow: 0 10px 32px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(196, 181, 253, 0.3), 0 0 25px -4px rgba(124, 58, 237, 0.22);
 }
 
-/* Light Mode: Iluminação sutil e limpa sobre fundo branco */
+/* Light Mode: Iluminação sutil e limpa sobre fundo lilás suave */
 [data-theme="light"] .otter-widget-card {
-  background-color: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
+  background-color: rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(124, 58, 237, 0.14) !important;
   border-top-color: rgba(124, 58, 237, 0.45) !important;
   background-image: 
     radial-gradient(120% 90% at 50% 0%, rgba(139, 92, 246, 0.13) 0%, rgba(124, 58, 237, 0.035) 40%, transparent 75%),
@@ -1223,8 +1263,8 @@ body {
    SIDEBAR — Otterfy Clean Fintech (sem shards/imagens, alto contraste)
    ========================================================================== */
 .otter-sidebar {
-  --sb-bg: #0B0912;
-  --sb-border: #1E1B26;
+  --sb-bg: rgba(9, 7, 17, 0.74);
+  --sb-border: rgba(139, 92, 246, 0.14);
   --sb-text: #CBD5E1;
   --sb-text-muted: #94A3B8;
   --sb-label: #8E88A3;
@@ -1234,21 +1274,23 @@ body {
   --sb-pill-border: rgba(139, 92, 246, 0.36);
   --sb-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --sb-sub-pill-bg: rgba(124, 58, 237, 0.12);
-  --sb-control-bg: #14121B;
+  --sb-control-bg: rgba(20, 18, 27, 0.82);
   --sb-control-border: #242031;
   --sb-menu-bg: #14121D;
 
   position: relative;
   isolation: isolate;
   background: var(--sb-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: var(--sb-text);
   border-right: 1px solid var(--sb-border);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
 [data-theme="light"] .otter-sidebar {
-  --sb-bg: #FFFFFF;
-  --sb-border: #E2E8F0;
+  --sb-bg: rgba(250, 248, 255, 0.76);
+  --sb-border: rgba(124, 58, 237, 0.14);
   --sb-text: #1E293B;
   --sb-text-muted: #64748B;
   --sb-label: #64748B;

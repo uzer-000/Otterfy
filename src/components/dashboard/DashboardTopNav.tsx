@@ -669,7 +669,7 @@ export default function DashboardTopNav() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#08070C]/90 border-b border-slate-200 dark:border-[#1E1B26] px-3.5 sm:px-6 lg:px-8 2xl:px-10 py-3 transition-colors w-full max-w-full">
+      <header className="otter-topnav sticky top-0 z-30 border-b border-slate-200/70 dark:border-white/[0.07] px-3.5 sm:px-6 lg:px-8 2xl:px-10 py-3 transition-colors w-full max-w-full">
         <div className="w-full max-w-[2000px] 2xl:max-w-full mx-auto flex items-center justify-between gap-2.5 sm:gap-3 min-w-0">
           {/* Milestone Progress Bar (Visible in ALL TABS, direct link to /dashboard/awards) */}
           <Link
