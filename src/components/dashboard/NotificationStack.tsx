@@ -1,7 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { formatSaleNotificationMessage, SALE_NOTIFICATION_TITLE } from '@/lib/utils';
+
+const subscribeNoop = () => () => {};
 
 export interface NotifItem {
   id: string;
@@ -126,6 +129,11 @@ export default function NotificationStack() {
   const [bellPulseCount, setBellPulseCount] = useState(0);
   const [bellPulsing, setBellPulsing] = useState(false);
   const [, setTimeTick] = useState(0);
+  const isClient = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
+  );
 
   const widgetRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -556,201 +564,221 @@ export default function NotificationStack() {
         )}
       </button>
 
-      {/* ─ NOTIFICAÇÕES EM GLASS FLUTUANTE (ESTILO iOS STACKING AO VIVO) ─ */}
-      {/* Mobile (< md): centralizado na tela e sempre abaixo da barra superior (sininho 100% livre). Desktop (md+): alinhado à direita. */}
-      <div
-        aria-hidden={!panelOpen}
-        className={`fixed left-0 right-0 mx-auto w-[calc(100vw-20px)] max-w-[360px] md:left-auto md:right-8 md:mx-0 md:w-[350px] md:max-w-[350px] origin-top md:origin-top-right ${
-          panelOpen ? 'pointer-events-auto' : 'pointer-events-none'
-        }`}
-        style={{
-          top: `${panelTop}px`,
-          zIndex: 70,
-          opacity: panelOpen ? 1 : 0,
-          transform: panelOpen ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, -10px, 0) scale(0.96)',
-          visibility: panelOpen ? 'visible' : 'hidden',
-          transition: panelOpen
-            ? 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s'
-            : 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 280ms',
-          willChange: 'opacity, transform',
-        }}
-      >
-        {/* Barra superior flutuante leve */}
-        <div className="flex items-center justify-between gap-2 px-3 py-1 mb-2">
-          <span className="text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 drop-shadow-sm">
-            {items.length} {items.length === 1 ? 'venda aprovada' : 'vendas aprovadas'}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                closePanelSmoothly();
-              }}
-              aria-label="Fechar notificações"
-              title="Fechar notificações"
-              className={`w-6 h-6 rounded-full border backdrop-blur-xl flex items-center justify-center transition-colors cursor-pointer ${
-                isLight
-                  ? 'bg-white/80 hover:bg-white border-white/80 text-slate-600 hover:text-slate-900 shadow-sm'
-                  : 'bg-white/[0.09] hover:bg-white/[0.16] border-white/15 text-slate-300 hover:text-white'
-              }`}
-            >
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        {/* Estado vazio */}
-        {items.length === 0 ? (
+      {/* ─ NOTIFICAÇÕES EM GLASS FLUTUANTE (ESTILO iOS STACKING AO VIVO, VIA PORTAL NO BODY) ─ */}
+      {/* Renderizado via Portal em document.body para manter z-index acima de todos os widgets e preservar backdrop-filter blur real sem conflito com o header */}
+      {isClient &&
+        createPortal(
           <div
-            className={`py-8 text-center text-xs font-medium rounded-2xl border backdrop-blur-2xl ${
-              isLight
-                ? 'bg-white/70 border-white/80 text-slate-600 shadow-[0_8px_24px_rgba(0,0,0,0.06),inset_0_1px_1px_rgba(255,255,255,0.9)]'
-                : 'bg-white/[0.08] border-white/15 text-[#94A3B8] shadow-[0_8px_24px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)]'
+            aria-hidden={!panelOpen}
+            className={`fixed left-0 right-0 mx-auto w-[calc(100vw-20px)] max-w-[360px] md:left-auto md:right-8 md:mx-0 md:w-[350px] md:max-w-[350px] origin-top md:origin-top-right ${
+              panelOpen ? 'pointer-events-auto' : 'pointer-events-none'
             }`}
-          >
-            Sem notificações recentes
-          </div>
-        ) : (
-          /* Container da pilha: transição suave tanto ao abrir quanto ao retrair */
-          <div
-            ref={stackRef}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (!rowOpen) {
-                setIsAnimatingCollapse(false);
-                setRowOpen(true);
-              }
-            }}
             style={{
-              height: `${stackHeight}px`,
-              transition: 'height 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
-              scrollbarWidth: 'none',
+              top: `${panelTop}px`,
+              zIndex: 90,
+              opacity: panelOpen ? 1 : 0,
+              transform: panelOpen ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, -10px, 0) scale(0.96)',
+              visibility: panelOpen ? 'visible' : 'hidden',
+              transition: panelOpen
+                ? 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s'
+                : 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 280ms',
+              willChange: 'opacity, transform',
             }}
-            className={`relative ${
-              rowOpen
-                ? 'overflow-y-auto overflow-x-hidden cursor-default'
-                : isAnimatingCollapse
-                ? 'overflow-hidden cursor-pointer'
-                : 'overflow-visible cursor-pointer'
-            } [&::-webkit-scrollbar]:hidden`}
           >
-            {items.map((n, i) => {
-              const zIdx = items.length - i;
-              let tx: string;
-              let op: number;
-              const isBehind = !rowOpen && i > 0;
-              const isEntering = Boolean(enteringIds[n.id]);
-              const useBlur = rowOpen || i < PEEK_VISIBLE + 1;
-
-              if (rowOpen) {
-                tx = `translate3d(0, ${EXPANDED_TOP_PAD + i * (CARD_H + GAP)}px, 0) scale(1)`;
-                op = 1;
-              } else if (i < PEEK_VISIBLE) {
-                tx = `translate3d(0, ${i * 10}px, 0) scale(${1 - i * 0.045})`;
-                op = 1 - i * 0.28;
-              } else {
-                tx = `translate3d(0, ${PEEK_VISIBLE * 10}px, 0) scale(${1 - PEEK_VISIBLE * 0.045})`;
-                op = 0;
-              }
-
-              return (
-                <div
-                  key={n.id}
+            {/* Barra superior flutuante leve */}
+            <div className="flex items-center justify-between gap-2 px-3 py-1 mb-2">
+              <span
+                className={`text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full border backdrop-blur-xl ${
+                  isLight
+                    ? 'bg-white/85 border-slate-200/80 text-slate-600 shadow-sm'
+                    : 'bg-[#120F1E]/85 border-white/15 text-slate-300 shadow-sm'
+                }`}
+              >
+                {items.length} {items.length === 1 ? 'venda aprovada' : 'vendas aprovadas'}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
                   onClick={(e) => {
-                    if (rowOpen && i === 0) {
-                      e.stopPropagation();
-                      collapseRowSmoothly();
-                    }
+                    e.stopPropagation();
+                    closePanelSmoothly();
                   }}
-                  style={{
-                    transform: tx,
-                    opacity: op,
-                    zIndex: zIdx,
-                    height: `${CARD_H}px`,
-                    pointerEvents: !rowOpen && i >= PEEK_VISIBLE ? 'none' : 'auto',
-                    willChange: 'transform, opacity',
-                    transition:
-                      'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s cubic-bezier(0.22, 1, 0.36, 1)',
-                  }}
-                  className={`absolute inset-x-2.5 top-0 ${
-                    rowOpen && i === 0 ? 'cursor-pointer' : ''
+                  aria-label="Fechar notificações"
+                  title="Fechar notificações"
+                  className={`w-6 h-6 rounded-full border backdrop-blur-xl flex items-center justify-center transition-colors cursor-pointer ${
+                    isLight
+                      ? 'bg-white/85 hover:bg-white border-slate-200/80 text-slate-600 hover:text-slate-900 shadow-sm'
+                      : 'bg-[#120F1E]/85 hover:bg-[#1B1630]/95 border-white/15 text-slate-300 hover:text-white'
                   }`}
                 >
-                  {/* Superfície interna do card: executa animação de queda/ping iOS sem conflitar com o transform do stack */}
-                  <div
-                    className={`w-full h-full rounded-2xl px-3 py-2.5 flex items-center gap-3 ${
-                      useBlur ? 'backdrop-blur-2xl saturate-[190%] ' : ''
-                    }border transition-shadow duration-500 ${
-                      isEntering
-                        ? rowOpen
-                          ? 'otter-ios-notif-enter-expanded '
-                          : 'otter-ios-notif-enter '
-                        : ''
-                    }${
-                      isLight
-                        ? isEntering
-                          ? 'bg-white/85 border-emerald-400/60 text-slate-900 shadow-[0_10px_28px_-4px_rgba(16,185,129,0.24),inset_0_1px_1px_rgba(255,255,255,0.95)]'
-                          : 'bg-white/75 border-white/80 text-slate-900 shadow-[0_8px_24px_-4px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]'
-                        : isEntering
-                        ? 'bg-white/[0.13] border-emerald-400/50 text-[#F8FAFC] shadow-[0_10px_30px_-4px_rgba(16,185,129,0.3),inset_0_1px_1px_rgba(255,255,255,0.3)]'
-                        : 'bg-white/[0.09] border-white/20 text-[#F8FAFC] shadow-[0_8px_25px_-4px_rgba(0,0,0,0.38),inset_0_1px_1px_rgba(255,255,255,0.25)]'
-                    }`}
-                  >
-                    {/* Conteúdo com opacidade 0 nos cards de trás na fileira para evitar texto fantasma */}
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Estado vazio */}
+            {items.length === 0 ? (
+              <div
+                style={{
+                  backdropFilter: 'blur(28px) saturate(165%)',
+                  WebkitBackdropFilter: 'blur(28px) saturate(165%)',
+                }}
+                className={`py-8 text-center text-xs font-medium rounded-2xl border ${
+                  isLight
+                    ? 'bg-white/85 border-slate-200/80 text-slate-600 shadow-[0_8px_24px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,0.95)]'
+                    : 'bg-[#120F1E]/82 border-white/15 text-[#94A3B8] shadow-[0_12px_32px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.16)]'
+                }`}
+              >
+                Sem notificações recentes
+              </div>
+            ) : (
+              /* Container da pilha: transição suave tanto ao abrir quanto ao retrair */
+              <div
+                ref={stackRef}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!rowOpen) {
+                    setIsAnimatingCollapse(false);
+                    setRowOpen(true);
+                  }
+                }}
+                style={{
+                  height: `${stackHeight}px`,
+                  transition: 'height 0.42s cubic-bezier(0.22, 1, 0.36, 1)',
+                  scrollbarWidth: 'none',
+                }}
+                className={`relative ${
+                  rowOpen
+                    ? 'overflow-y-auto overflow-x-hidden cursor-default'
+                    : isAnimatingCollapse
+                    ? 'overflow-hidden cursor-pointer'
+                    : 'overflow-visible cursor-pointer'
+                } [&::-webkit-scrollbar]:hidden`}
+              >
+                {items.map((n, i) => {
+                  const zIdx = items.length - i;
+                  let tx: string;
+                  let op: number;
+                  const isBehind = !rowOpen && i > 0;
+                  const isEntering = Boolean(enteringIds[n.id]);
+                  const useBlur = rowOpen || i < PEEK_VISIBLE + 1;
+
+                  if (rowOpen) {
+                    tx = `translate3d(0, ${EXPANDED_TOP_PAD + i * (CARD_H + GAP)}px, 0) scale(1)`;
+                    op = 1;
+                  } else if (i < PEEK_VISIBLE) {
+                    tx = `translate3d(0, ${i * 10}px, 0) scale(${1 - i * 0.045})`;
+                    op = 1 - i * 0.28;
+                  } else {
+                    tx = `translate3d(0, ${PEEK_VISIBLE * 10}px, 0) scale(${1 - PEEK_VISIBLE * 0.045})`;
+                    op = 0;
+                  }
+
+                  return (
                     <div
-                      className={`w-full h-full flex items-center gap-3 transition-opacity duration-200 ${
-                        isBehind ? 'opacity-0' : 'opacity-100'
+                      key={n.id}
+                      onClick={(e) => {
+                        if (rowOpen && i === 0) {
+                          e.stopPropagation();
+                          collapseRowSmoothly();
+                        }
+                      }}
+                      style={{
+                        transform: tx,
+                        opacity: op,
+                        zIndex: zIdx,
+                        height: `${CARD_H}px`,
+                        pointerEvents: !rowOpen && i >= PEEK_VISIBLE ? 'none' : 'auto',
+                        willChange: 'transform, opacity',
+                        transition:
+                          'transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.30s cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                      className={`absolute inset-x-2.5 top-0 ${
+                        rowOpen && i === 0 ? 'cursor-pointer' : ''
                       }`}
                     >
-                      {/* Logo Otterfy Oficial */}
+                      {/* Superfície interna do card: vidro fosco blur forte para bloquear conteúdo atrás */}
                       <div
-                        className={`w-[36px] h-[36px] rounded-xl flex items-center justify-center shrink-0 p-1 shadow-sm backdrop-blur-md ${
+                        style={
+                          useBlur
+                            ? {
+                                backdropFilter: 'blur(28px) saturate(165%)',
+                                WebkitBackdropFilter: 'blur(28px) saturate(165%)',
+                              }
+                            : undefined
+                        }
+                        className={`w-full h-full rounded-2xl px-3 py-2.5 flex items-center gap-3 border transition-shadow duration-500 ${
+                          isEntering
+                            ? rowOpen
+                              ? 'otter-ios-notif-enter-expanded '
+                              : 'otter-ios-notif-enter '
+                            : ''
+                        }${
                           isLight
-                            ? 'bg-violet-50/80 border border-violet-200/60'
-                            : 'bg-violet-950/40 border border-violet-400/25'
+                            ? isEntering
+                              ? 'bg-white/90 border-emerald-400/70 text-slate-900 shadow-[0_10px_28px_-4px_rgba(16,185,129,0.24),inset_0_1px_1px_rgba(255,255,255,0.95)]'
+                              : 'bg-white/85 border-slate-200/80 text-slate-900 shadow-[0_10px_26px_-4px_rgba(15,23,42,0.12),inset_0_1px_1px_rgba(255,255,255,0.95)]'
+                            : isEntering
+                            ? 'bg-[#171229]/90 border-emerald-400/60 text-[#F8FAFC] shadow-[0_12px_32px_-4px_rgba(16,185,129,0.32),inset_0_1px_1px_rgba(255,255,255,0.22)]'
+                            : 'bg-[#120F1E]/82 border-white/15 text-[#F8FAFC] shadow-[0_12px_28px_-4px_rgba(0,0,0,0.55),inset_0_1px_1px_rgba(255,255,255,0.16)]'
                         }`}
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src="/logo.png"
-                          alt="Otterfy"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-
-                      {/* Dados da notificação */}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`text-[12.5px] font-bold truncate ${
-                              isLight ? 'text-slate-900' : 'text-[#F8FAFC]'
+                        {/* Conteúdo com opacidade 0 nos cards de trás na fileira para evitar texto fantasma */}
+                        <div
+                          className={`w-full h-full flex items-center gap-3 transition-opacity duration-200 ${
+                            isBehind ? 'opacity-0' : 'opacity-100'
+                          }`}
+                        >
+                          {/* Logo Otterfy Oficial */}
+                          <div
+                            className={`w-[36px] h-[36px] rounded-xl flex items-center justify-center shrink-0 p-1 shadow-sm backdrop-blur-md ${
+                              isLight
+                                ? 'bg-violet-50/90 border border-violet-200/70'
+                                : 'bg-violet-950/60 border border-violet-400/25'
                             }`}
                           >
-                            {n.title}
-                          </span>
-                          <span className="text-[10px] font-semibold shrink-0 text-slate-400">
-                            {timeAgo(n.ts)}
-                          </span>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src="/logo.png"
+                              alt="Otterfy"
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+
+                          {/* Dados da notificação */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[12.5px] font-bold truncate ${
+                                  isLight ? 'text-slate-900' : 'text-[#F8FAFC]'
+                                }`}
+                              >
+                                {n.title}
+                              </span>
+                              <span className="text-[10px] font-semibold shrink-0 text-slate-400">
+                                {timeAgo(n.ts)}
+                              </span>
+                            </div>
+                            <p
+                              className={`text-[11px] font-medium mt-0.5 ${
+                                rowOpen ? 'whitespace-normal' : 'truncate'
+                              } ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+                            >
+                              {n.message}
+                            </p>
+                          </div>
                         </div>
-                        <p
-                          className={`text-[11px] font-medium mt-0.5 ${
-                            rowOpen ? 'whitespace-normal' : 'truncate'
-                          } ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
-                        >
-                          {n.message}
-                        </p>
                       </div>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>,
+          document.body
         )}
-      </div>
     </div>
   );
 }
