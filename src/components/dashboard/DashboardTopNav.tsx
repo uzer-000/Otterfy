@@ -12,7 +12,9 @@ import {
   formatProgressPercent,
   getProgressBarWidth,
   formatSaleNotificationMessage,
+  formatWithdrawalNotificationMessage,
   SALE_NOTIFICATION_TITLE,
+  WITHDRAWAL_NOTIFICATION_TITLE,
 } from '@/lib/utils';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -26,7 +28,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return outputArray;
 }
 
-export default function DashboardTopNav() {
+export default function DashboardTopNav({ isAdmin = false }: { isAdmin?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [theme, setTheme] = useState<'dark' | 'light'>('light');
@@ -565,6 +567,7 @@ export default function DashboardTopNav() {
             title: sale.title || SALE_NOTIFICATION_TITLE,
             message: sale.message || formatSaleNotificationMessage(sale.amount),
             amount: Number(sale.amount) || 0,
+            kind: sale.kind,
             icon: '/logo.png',
             ts: typeof sale.ts === 'number' ? sale.ts : Date.now(),
           });
@@ -592,9 +595,44 @@ export default function DashboardTopNav() {
     };
   }, [router]);
 
-  // Background heartbeat for USSD Auto-Push while dashboard is open (complements external cron)
+  // Background heartbeat for USSD Auto-Push + Withdrawal Release Push while dashboard is open (CEO/Admin only)
   useEffect(() => {
+    if (!isAdmin) return;
     let cancelled = false;
+
+    const checkWithdrawalReleasePush = async () => {
+      if (cancelled) return;
+      try {
+        const res = await fetch('/api/withdrawals', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const json = await res.json().catch(() => null);
+        const bal = json?.balance;
+        if (bal?.withdrawalPushJustDispatched && Number(bal.availableBalance) > 0) {
+          const batchId = bal.withdrawalPushBatchId || `${Date.now()}`;
+          const notifId = `withdrawal-${batchId}`;
+          const title = bal.withdrawalPushTitle || WITHDRAWAL_NOTIFICATION_TITLE;
+          const message =
+            bal.withdrawalPushMessage || formatWithdrawalNotificationMessage(bal.availableBalance);
+
+          if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+            try { navigator.vibrate([200, 100, 300]); } catch {}
+          }
+          if (window.NotifStack) {
+            window.NotifStack.push({
+              id: notifId,
+              title,
+              message,
+              amount: Number(bal.availableBalance) || 0,
+              icon: '/logo.png',
+              ts: Date.now(),
+              kind: 'WITHDRAWAL_AVAILABLE',
+            } as any);
+          }
+          void sendSystemPushNotification(title, message, notifId);
+        }
+      } catch {}
+    };
+
     const runTick = async () => {
       if (cancelled || document.hidden) return;
       try {
@@ -610,8 +648,12 @@ export default function DashboardTopNav() {
           window.dispatchEvent(new CustomEvent('orders_updated'));
         }
       } catch {}
+      await checkWithdrawalReleasePush();
     };
 
+    const initialWithdrawalCheck = setTimeout(() => {
+      void checkWithdrawalReleasePush();
+    }, 2200);
     const initialTimer = setTimeout(() => {
       void runTick();
     }, 8000);
@@ -621,10 +663,11 @@ export default function DashboardTopNav() {
 
     return () => {
       cancelled = true;
+      clearTimeout(initialWithdrawalCheck);
       clearTimeout(initialTimer);
       clearInterval(intervalId);
     };
-  }, []);
+  }, [isAdmin]);
 
   // Dynamic Milestone calculation (7 marcos oficiais Otterfy: 25K -> 10M)
   const getNextMilestone = (rev: number) => {

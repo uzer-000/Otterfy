@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import dbStore from '@/lib/store';
+import { requireAdminResponse } from '@/lib/security';
 
 export async function GET() {
+  const unauthorized = await requireAdminResponse();
+  if (unauthorized) return unauthorized;
+
   const products = await dbStore.getProducts();
   const orders = await dbStore.getOrders();
 
@@ -38,6 +42,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const unauthorized = await requireAdminResponse();
+  if (unauthorized) return unauthorized;
+
   try {
     const body = await request.json();
     const tool = body?.tool || body?.method || 'get_store_metrics';

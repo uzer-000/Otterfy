@@ -75,10 +75,11 @@ self.addEventListener('push', (event) => {
             client.postMessage({
               type: 'OTTERFY_LIVE_SALE',
               sale: {
-                id: payload.orderId || options.tag,
+                id: payload.kind === 'WITHDRAWAL_AVAILABLE' ? options.tag : payload.orderId || options.tag,
                 title: payload.title,
                 message: payload.body,
                 amount: payload.amount,
+                kind: payload.kind,
                 ts: Date.now(),
               },
             });

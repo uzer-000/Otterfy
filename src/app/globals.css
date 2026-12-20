@@ -1784,11 +1784,23 @@ svg.otter-sb-icon {
     border-right-color: rgba(124, 58, 237, 0.22);
   }
 
+  /* Modo recolhido (70px): centraliza cada ícone exatamente no meio da pílula */
+  .otter-sidebar[data-expanded="false"] .otter-sb-item,
+  .otter-sidebar[data-expanded="false"] .otter-sb-control,
+  .otter-sidebar[data-expanded="false"] .otter-sb-pin-btn {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+
   /* Textos do menu: fade & slide horizontal suave */
   .otter-sidebar[data-expanded="false"] .otter-sb-text {
     opacity: 0;
     max-width: 0;
-    margin-left: 0 !important;
+    width: 0;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
     transform: translateX(-10px);
     pointer-events: none;
     transition:
@@ -1816,9 +1828,12 @@ svg.otter-sb-icon {
     transform: scale(0.6);
     pointer-events: none;
     max-width: 0;
+    width: 0;
+    min-width: 0;
     padding: 0;
     margin: 0;
     border-width: 0;
+    overflow: hidden;
     transition: opacity 140ms ease, transform 140ms ease;
   }
 

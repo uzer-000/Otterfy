@@ -1,11 +1,31 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { z } from 'zod';
 import prisma from '@/lib/prisma';
+import { requireSessionResponse } from '@/lib/security';
 
 const PROFILE_FILE = path.join(process.cwd(), 'data', 'profile.json');
 
-function getLocalProfile() {
+const AVATAR_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_AVATAR_LENGTH = 450_000;
+
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  phone: z.string().trim().max(40).optional(),
+  removeAvatar: z.boolean().optional(),
+  avatarImage: z
+    .string()
+    .trim()
+    .max(MAX_AVATAR_LENGTH, 'A imagem de perfil excede o tamanho máximo permitido.')
+    .refine(
+      (val) => val === '' || AVATAR_DATA_URL_REGEX.test(val),
+      'Formato de imagem inválido. Utilize apenas JPEG, PNG ou WebP.'
+    )
+    .optional(),
+});
+
+function getLocalProfile(fallbackEmail: string) {
   try {
     if (fs.existsSync(PROFILE_FILE)) {
       const content = fs.readFileSync(PROFILE_FILE, 'utf-8');
@@ -16,8 +36,8 @@ function getLocalProfile() {
   }
 
   return {
-    name: 'Admin Otterfy',
-    email: 'nhacossfilipe@gmail.com',
+    name: 'Utilizador Otterfy',
+    email: fallbackEmail,
     phone: '+258 84 000 0000',
     avatarImage: '',
   };
@@ -38,61 +58,46 @@ function saveLocalProfile(data: Record<string, unknown>) {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-let userProfileCache: { data: any; expiresAt: number } | null = null;
-
 export async function GET() {
-  try {
-    if (userProfileCache && userProfileCache.expiresAt > Date.now()) {
-      return NextResponse.json(userProfileCache.data);
-    }
+  const authRes = await requireSessionResponse();
+  if (authRes.error) return authRes.error;
+  const { ctx } = authRes;
 
-    const profile = getLocalProfile();
+  try {
+    const fallback = getLocalProfile(ctx.userEmail);
     try {
-      const primaryUser = await prisma.user.findFirst({
-        where: { email: { equals: 'nhacossfilipe@gmail.com', mode: 'insensitive' } },
-        select: { id: true, name: true, email: true, phone: true, avatarImage: true },
-      }) || await prisma.user.findFirst({
-        where: { NOT: { email: { endsWith: '@otterfy.internal' } } },
+      const dbUser = await prisma.user.findFirst({
+        where: { email: { equals: ctx.userEmail, mode: 'insensitive' } },
         select: { id: true, name: true, email: true, phone: true, avatarImage: true },
       });
 
-      if (primaryUser) {
-        const resolvedAvatar = primaryUser.avatarImage || profile.avatarImage || '';
-
+      if (dbUser) {
         const resolved = {
-          name: primaryUser.name || profile.name || 'Pedro Hill',
-          email: primaryUser.email || profile.email || 'nhacossfilipe@gmail.com',
-          phone: primaryUser.phone || profile.phone || '+258 84 000 0000',
-          avatarImage: resolvedAvatar,
+          name: dbUser.name || fallback.name || 'Utilizador Otterfy',
+          email: dbUser.email,
+          phone: dbUser.phone || fallback.phone || '+258 84 000 0000',
+          avatarImage: dbUser.avatarImage || (ctx.isAdmin ? fallback.avatarImage : '') || '',
         };
-        const responseData = {
-          success: true,
-          profile: resolved,
-          ...resolved,
-        };
-        userProfileCache = {
-          data: responseData,
-          expiresAt: Date.now() + 60_000,
-        };
-        return NextResponse.json(responseData);
+        return NextResponse.json(
+          {
+            success: true,
+            profile: resolved,
+            ...resolved,
+          },
+          { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+        );
       }
     } catch {
-      // ignore DB error and use local
+      // fallback below
     }
 
     return NextResponse.json(
       {
         success: true,
-        profile,
-        ...profile,
+        profile: fallback,
+        ...fallback,
       },
-      {
-        headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          Pragma: 'no-cache',
-          Expires: '0',
-        },
-      }
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (error) {
     console.error('Error in GET /api/user:', error);
@@ -101,9 +106,22 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const authRes = await requireSessionResponse();
+  if (authRes.error) return authRes.error;
+  const { ctx } = authRes;
+
   try {
-    const body = await req.json();
-    const current = getLocalProfile();
+    const rawBody = await req.json();
+    const parsed = updateProfileSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Dados de perfil inválidos.' },
+        { status: 400 }
+      );
+    }
+
+    const body = parsed.data;
+    const current = getLocalProfile(ctx.userEmail);
 
     let dbUser: {
       id: string;
@@ -114,45 +132,30 @@ export async function POST(req: Request) {
     } | null = null;
 
     try {
-      dbUser =
-        (await prisma.user.findFirst({
-          where: { email: { equals: 'nhacossfilipe@gmail.com', mode: 'insensitive' } },
-        })) ||
-        (await prisma.user.findFirst({
-          where: { NOT: { email: { endsWith: '@otterfy.internal' } } },
-        }));
+      dbUser = await prisma.user.findFirst({
+        where: { email: { equals: ctx.userEmail, mode: 'insensitive' } },
+      });
     } catch {
       // ignore
     }
 
-    const incomingAvatar =
-      typeof body.avatarImage === 'string' ? body.avatarImage.trim() : undefined;
     const isExplicitRemove = body.removeAvatar === true;
-
     const resolvedAvatar = isExplicitRemove
       ? ''
-      : incomingAvatar && incomingAvatar.length > 0
-      ? incomingAvatar
-      : dbUser?.avatarImage || current.avatarImage || '';
+      : body.avatarImage && body.avatarImage.length > 0
+      ? body.avatarImage
+      : dbUser?.avatarImage || (ctx.isAdmin ? current.avatarImage : '') || '';
 
     const updated = {
-      name:
-        body.name !== undefined && String(body.name).trim() !== ''
-          ? String(body.name).trim()
-          : dbUser?.name || current.name || 'Pedro Hill',
-      email:
-        body.email !== undefined && String(body.email).trim() !== ''
-          ? String(body.email).trim()
-          : dbUser?.email || current.email || 'nhacossfilipe@gmail.com',
-      phone:
-        body.phone !== undefined && String(body.phone).trim() !== ''
-          ? String(body.phone).trim()
-          : dbUser?.phone || current.phone || '+258 84 000 0000',
+      name: body.name || dbUser?.name || current.name || 'Utilizador Otterfy',
+      email: dbUser?.email || ctx.userEmail,
+      phone: body.phone || dbUser?.phone || current.phone || '+258 84 000 0000',
       avatarImage: resolvedAvatar,
     };
 
-    saveLocalProfile(updated);
-    userProfileCache = null;
+    if (ctx.isAdmin) {
+      saveLocalProfile(updated);
+    }
 
     try {
       if (dbUser) {
@@ -165,11 +168,6 @@ export async function POST(req: Request) {
           },
         });
       }
-      // Keep all non-system user rows synced with the same avatarImage
-      await prisma.user.updateMany({
-        where: { NOT: { email: { endsWith: '@otterfy.internal' } } },
-        data: { avatarImage: updated.avatarImage },
-      });
     } catch (dbErr) {
       console.warn('Could not update DB user profile (offline fallback active):', dbErr);
     }

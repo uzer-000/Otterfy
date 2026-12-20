@@ -6,7 +6,9 @@ import type { NextAuthConfig } from 'next-auth';
  * does not drag the Prisma engine along just to read the JWT session cookie.
  */
 export const authConfig = {
-  secret: process.env.AUTH_SECRET || 'otterfy-super-secret-key-2024-jwt-prod',
+  secret:
+    process.env.AUTH_SECRET ||
+    (process.env.NODE_ENV !== 'production' ? 'otterfy-dev-only-secret' : undefined),
   trustHost: true,
   providers: [],
   session: {

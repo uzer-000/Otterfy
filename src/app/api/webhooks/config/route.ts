@@ -1,13 +1,25 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import {
   getAllIntegrationsAsync,
   saveIntegrationConfig,
   getWebhookLogsAsync,
 } from '@/services/tracking/webhookConfig';
+import { requireAdminResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
+const webhookConfigSchema = z.object({
+  id: z.string().trim().min(1, 'ID da integração é obrigatório.').max(64),
+  status: z.enum(['Ativo', 'Inativo']).optional(),
+  fields: z.record(z.string(), z.string()).optional(),
+  events: z.array(z.string()).optional(),
+});
+
 export async function GET(req: Request) {
+  const unauthorized = await requireAdminResponse();
+  if (unauthorized) return unauthorized;
+
   try {
     const [integrations, logs] = await Promise.all([
       getAllIntegrationsAsync(),
@@ -27,21 +39,28 @@ export async function GET(req: Request) {
         escalepay: `${baseUrl}/api/webhooks/escalepay`,
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error in GET /api/webhooks/config:', err);
     return NextResponse.json({ error: 'Erro ao carregar configurações de webhook.' }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
+  const unauthorized = await requireAdminResponse();
+  if (unauthorized) return unauthorized;
+
   try {
     const body = await req.json();
-    const { id, status, fields, events } = body;
+    const parsed = webhookConfigSchema.safeParse(body);
 
-    if (!id) {
-      return NextResponse.json({ error: 'ID da integração é obrigatório.' }, { status: 400 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Dados de integração inválidos.' },
+        { status: 400 }
+      );
     }
 
+    const { id, status, fields, events } = parsed.data;
     const updated = await saveIntegrationConfig(id, {
       status,
       fields,
@@ -50,10 +69,10 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Configuração de ${id} salva com sucesso.`,
+      message: `Configuração de ${id} salva na base de dados.`,
       integrations: updated,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Error in POST /api/webhooks/config:', err);
     return NextResponse.json({ error: 'Erro ao salvar configuração de webhook.' }, { status: 500 });
   }

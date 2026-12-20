@@ -3,6 +3,7 @@ import { z } from 'zod';
 import dbStore from '@/lib/store';
 import { auth } from '@/lib/auth';
 import { getAdminCloudState, isAdminEmail } from '@/lib/adminState';
+import { getAuthenticatedContext, requireSessionResponse } from '@/lib/security';
 
 const updateProductSchema = z.object({
   name: z.string().trim().min(1, 'O nome é obrigatório.').optional(),
@@ -103,6 +104,28 @@ export async function GET(
       return NextResponse.json({ error: 'Produto não encontrado.' }, { status: 404 });
     }
 
+    const ctx = await getAuthenticatedContext();
+    const isOwnerOrAdmin = Boolean(ctx && (ctx.isAdmin || product.userId === ctx.userId));
+
+    if (!isOwnerOrAdmin) {
+      // Public requests never receive private API tokens, webhook secrets, or raw delivery URLs
+      const sanitized = {
+        id: product.id,
+        name: product.name,
+        description: product.description,
+        price: product.price,
+        imageUrl: product.imageUrl,
+        category: product.category,
+        currency: product.currency,
+        status: product.status,
+      };
+      return NextResponse.json(sanitized, {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      });
+    }
+
     return NextResponse.json(product, {
       headers: {
         'Cache-Control': 'no-store, no-cache, must-revalidate',
@@ -118,8 +141,20 @@ export async function PUT(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authRes = await requireSessionResponse();
+  if (authRes.error) return authRes.error;
+  const { ctx } = authRes;
+
   try {
     const { id } = await params;
+    const existing = await dbStore.getProductById(id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Produto não encontrado.' }, { status: 404 });
+    }
+    if (!ctx.isAdmin && existing.userId !== ctx.userId) {
+      return NextResponse.json({ error: 'Sem permissão para editar este produto.' }, { status: 403 });
+    }
+
     const body = await req.json();
     const result = updateProductSchema.safeParse(body);
 
@@ -127,8 +162,7 @@ export async function PUT(
       return NextResponse.json({ error: result.error.issues[0]?.message || 'Dados inválidos.' }, { status: 400 });
     }
 
-    const session = await auth();
-    const isAdmin = isAdminEmail(session?.user?.email);
+    const isAdmin = ctx.isAdmin;
     const adminState = await getAdminCloudState();
     const modRecord = adminState.products[id];
 
@@ -154,8 +188,20 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const authRes = await requireSessionResponse();
+  if (authRes.error) return authRes.error;
+  const { ctx } = authRes;
+
   try {
     const { id } = await params;
+    const existing = await dbStore.getProductById(id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Produto não encontrado.' }, { status: 404 });
+    }
+    if (!ctx.isAdmin && existing.userId !== ctx.userId) {
+      return NextResponse.json({ error: 'Sem permissão para eliminar este produto.' }, { status: 403 });
+    }
+
     const deleted = await dbStore.deleteProduct(id);
 
     if (!deleted) {

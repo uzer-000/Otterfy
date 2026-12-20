@@ -1,105 +1,25 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
 import dbStore from '@/lib/store';
 import { calculateBalanceSummary, getSaleReleaseInfo } from '@/lib/financialRules';
-import { requireAdminResponse } from '@/lib/security';
+import {
+  clientIp,
+  enforceRateLimit,
+  rateLimitResponse,
+  requireAdminResponse,
+} from '@/lib/security';
+import {
+  checkAndDispatchWithdrawalAvailablePush,
+  getPayoutAccountsAsync,
+  getReleasedOrderIds,
+  getWithdrawalPushStateAsync,
+  getWithdrawalsAsync,
+  savePayoutAccountsAsync,
+  saveWithdrawalsAsync,
+  type PayoutAccount,
+  type WithdrawalRecord,
+} from '@/lib/withdrawalStore';
 
-export interface WithdrawalRecord {
-  id: string;
-  recipientName: string;
-  method: 'MPESA' | 'EMOLA' | 'BANK';
-  destination: string;
-  bankName?: string;
-  amount: number;
-  fee: number;
-  netAmount: number;
-  status: 'COMPLETED' | 'PENDING' | 'REJECTED';
-  submittedAt: string;
-  processedAt?: string;
-  reference: string;
-}
-
-export interface PayoutAccount {
-  id: string;
-  type: 'MPESA' | 'EMOLA' | 'BANK';
-  holderName: string;
-  identifier: string; // phone or NIB
-  bankName?: string;
-  isDefault: boolean;
-}
-
-const WITHDRAWALS_FILE = path.join(process.cwd(), 'data', 'withdrawals.json');
-const ACCOUNTS_FILE = path.join(process.cwd(), 'data', 'payout-accounts.json');
-
-function ensureFiles() {
-  const dataDir = path.join(process.cwd(), 'data');
-  if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-
-  if (!fs.existsSync(WITHDRAWALS_FILE)) {
-    const initialWithdrawals: WithdrawalRecord[] = [];
-    fs.writeFileSync(WITHDRAWALS_FILE, JSON.stringify(initialWithdrawals, null, 2), 'utf8');
-  }
-
-  if (!fs.existsSync(ACCOUNTS_FILE)) {
-    const initialAccounts: PayoutAccount[] = [
-      {
-        id: 'acc-1',
-        type: 'MPESA',
-        holderName: 'Titular Otterfy',
-        identifier: '+258 84 901 2345',
-        isDefault: true,
-      },
-      {
-        id: 'acc-2',
-        type: 'BANK',
-        holderName: 'Otterfy Digital Lda',
-        identifier: '0001 0000 1234 5678 9012 3',
-        bankName: 'Millennium BIM',
-        isDefault: false,
-      },
-    ];
-    fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(initialAccounts, null, 2), 'utf8');
-  }
-}
-
-function getWithdrawals(): WithdrawalRecord[] {
-  try {
-    ensureFiles();
-    const data = fs.readFileSync(WITHDRAWALS_FILE, 'utf8');
-    const parsed: WithdrawalRecord[] = JSON.parse(data);
-    // Filter out any legacy demo seed withdrawals ('w-init-1', 'w-init-2')
-    const cleaned = parsed.filter((w) => w.id !== 'w-init-1' && w.id !== 'w-init-2');
-    if (cleaned.length !== parsed.length) {
-      fs.writeFileSync(WITHDRAWALS_FILE, JSON.stringify(cleaned, null, 2), 'utf8');
-    }
-    return cleaned;
-  } catch {
-    return [];
-  }
-}
-
-function saveWithdrawals(list: WithdrawalRecord[]) {
-  ensureFiles();
-  fs.writeFileSync(WITHDRAWALS_FILE, JSON.stringify(list, null, 2), 'utf8');
-}
-
-function getAccounts(): PayoutAccount[] {
-  try {
-    ensureFiles();
-    const data = fs.readFileSync(ACCOUNTS_FILE, 'utf8');
-    return JSON.parse(data);
-  } catch {
-    return [];
-  }
-}
-
-function saveAccounts(list: PayoutAccount[]) {
-  ensureFiles();
-  fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(list, null, 2), 'utf8');
-}
+export type { WithdrawalRecord, PayoutAccount };
 
 export async function GET() {
   try {
@@ -110,10 +30,19 @@ export async function GET() {
     const allOrders = await dbStore.getOrders();
     const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
 
-    const withdrawals = getWithdrawals();
+    const [withdrawals, accounts] = await Promise.all([
+      getWithdrawalsAsync(),
+      getPayoutAccountsAsync(),
+    ]);
+
     const summary = calculateBalanceSummary(approvedOrders, withdrawals, nowMs);
 
-    const accounts = getAccounts();
+    // Automatically dispatch Web Push notification when available balance is released
+    const pushStatus = await checkAndDispatchWithdrawalAvailablePush({
+      approvedOrders,
+      withdrawals,
+      nowMs,
+    });
 
     return NextResponse.json({
       success: true,
@@ -130,6 +59,13 @@ export async function GET() {
         holdDays: summary.holdDays, // Retenção de 7 dias após a venda
         nextReleaseAt: summary.nextReleaseAt,
         settlementMode: 'WALLET', // 'WALLET' | 'DIRECT'
+        withdrawalPushSent: pushStatus.pushSent,
+        withdrawalPushJustDispatched: pushStatus.justDispatched,
+        withdrawalPushAt: pushStatus.lastPushAt,
+        withdrawalPushAmount: pushStatus.lastPushAmount,
+        withdrawalPushBatchId: pushStatus.lastPushBatchId,
+        withdrawalPushTitle: pushStatus.title,
+        withdrawalPushMessage: pushStatus.message,
       },
       withdrawals,
       accounts,
@@ -160,6 +96,12 @@ export async function POST(req: Request) {
     const unauthorized = await requireAdminResponse();
     if (unauthorized) return unauthorized;
 
+    const rl = await enforceRateLimit(`withdrawals:${clientIp(req)}`, {
+      limit: 15,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rl.success) return rateLimitResponse(rl.reset);
+
     const body = await req.json();
     const { action } = body;
 
@@ -169,7 +111,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Dados da conta incompletos.' }, { status: 400 });
       }
 
-      const accounts = getAccounts();
+      const accounts = await getPayoutAccountsAsync();
       const newAccount: PayoutAccount = {
         id: `acc-${Date.now()}`,
         type,
@@ -184,16 +126,85 @@ export async function POST(req: Request) {
         updated = updated.map((a) => ({ ...a, isDefault: false }));
       }
       updated.unshift(newAccount);
-      saveAccounts(updated);
+      await savePayoutAccountsAsync(updated);
 
       return NextResponse.json({ success: true, message: 'Conta salva com sucesso!', accounts: updated });
     }
 
-    // Default action: Create withdrawal
-    const { method, destination, bankName, amount, recipientName } = body;
-    const withdrawAmount = Number(amount);
+    if (action === 'send_release_push') {
+      const allOrders = await dbStore.getOrders();
+      const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
+      const withdrawals = await getWithdrawalsAsync();
+      const pushStatus = await checkAndDispatchWithdrawalAvailablePush({
+        force: true,
+        approvedOrders,
+        withdrawals,
+      });
 
-    if (!withdrawAmount || withdrawAmount < 50) {
+      if (!pushStatus.hasAvailableBalance) {
+        return NextResponse.json(
+          { error: 'Não há saldo disponível liberado para enviar notificação de saque.' },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: 'Notificação push de saque a caminho enviada! Retirada de saldo liberada.',
+        pushStatus,
+      });
+    }
+
+    // Load current approved orders, withdrawals, and release push state
+    const nowMs = Date.now();
+    const allOrders = await dbStore.getOrders();
+    const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
+    const [withdrawals, accounts, pushState] = await Promise.all([
+      getWithdrawalsAsync(),
+      getPayoutAccountsAsync(),
+      getWithdrawalPushStateAsync(),
+    ]);
+
+    const summary = calculateBalanceSummary(approvedOrders, withdrawals, nowMs);
+    const currentAvailable = summary.availableBalance;
+
+    if (currentAvailable <= 0) {
+      return NextResponse.json(
+        { error: 'Não há saldo disponível para retirar neste momento.' },
+        { status: 400 }
+      );
+    }
+
+    // Gate: withdrawal is allowed only after the release push notification has been sent
+    const releasedIds = getReleasedOrderIds(approvedOrders, nowMs);
+    const notifiedSet = new Set(pushState.notifiedReleasedOrderIds);
+    const hasUnnotifiedReleased = releasedIds.some((id) => !notifiedSet.has(id));
+
+    if (!pushState.lastPushAt || hasUnnotifiedReleased) {
+      return NextResponse.json(
+        {
+          error:
+            'Envie primeiro a notificação push informando que o saque está a caminho antes de retirar ou limpar o saldo disponível.',
+          requiresReleasePush: true,
+        },
+        { status: 400 }
+      );
+    }
+
+    const isClearAll = action === 'clear_available_balance';
+    const defaultAccount = accounts.find((a) => a.isDefault) || accounts[0];
+
+    const method = (body.method || defaultAccount?.type || 'MPESA') as 'MPESA' | 'EMOLA' | 'BANK';
+    const recipientName = String(
+      body.recipientName || defaultAccount?.holderName || 'Titular Otterfy'
+    ).trim();
+    const destination = String(
+      body.destination || defaultAccount?.identifier || ''
+    ).trim();
+    const bankName = body.bankName || defaultAccount?.bankName;
+    const withdrawAmount = isClearAll ? currentAvailable : Number(body.amount);
+
+    if (!isClearAll && (!withdrawAmount || withdrawAmount < 50)) {
       return NextResponse.json(
         { error: 'Montante mínimo de saque é de 50 MZN.' },
         { status: 400 }
@@ -206,13 +217,6 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-
-    // Recalculate balance with 15% platform fee & 7-day release hold to prevent over-withdrawing
-    const allOrders = await dbStore.getOrders();
-    const approvedOrders = allOrders.filter((o) => o.status === 'APPROVED');
-    const withdrawals = getWithdrawals();
-    const summary = calculateBalanceSummary(approvedOrders, withdrawals);
-    const currentAvailable = summary.availableBalance;
 
     if (withdrawAmount > currentAvailable) {
       const holdNote =
@@ -238,24 +242,27 @@ export async function POST(req: Request) {
       destination,
       bankName: method === 'BANK' ? bankName : undefined,
       amount: withdrawAmount,
-      fee: 0, // 0% comissão no Payzeno
+      fee: 0,
       netAmount: withdrawAmount,
-      status: method === 'MPESA' || method === 'EMOLA' ? 'COMPLETED' : 'PENDING',
+      status: isClearAll || method === 'MPESA' || method === 'EMOLA' ? 'COMPLETED' : 'PENDING',
       submittedAt: new Date().toISOString(),
       processedAt:
-        method === 'MPESA' || method === 'EMOLA'
+        isClearAll || method === 'MPESA' || method === 'EMOLA'
           ? new Date().toISOString()
           : undefined,
       reference: refCode,
     };
 
     withdrawals.unshift(newWithdrawal);
-    saveWithdrawals(withdrawals);
+    await saveWithdrawalsAsync(withdrawals);
 
     return NextResponse.json({
       success: true,
-      message: `Saque de ${withdrawAmount.toLocaleString('pt-MZ')} MZN registrado com sucesso via ${method}!`,
+      message: isClearAll
+        ? `Saldo disponível de ${withdrawAmount.toLocaleString('pt-MZ')} MZN retirado e limpo com sucesso!`
+        : `Saque de ${withdrawAmount.toLocaleString('pt-MZ')} MZN registrado com sucesso via ${method}!`,
       withdrawal: newWithdrawal,
+      clearedAmount: withdrawAmount,
     });
   } catch (err: unknown) {
     console.error('Error processing withdrawal:', err);

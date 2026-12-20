@@ -1,7 +1,19 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getAllGatewaysAsync, saveGatewayConfig } from '@/services/payment/gatewayManager';
+import { requireAdminResponse } from '@/lib/security';
+
+const gatewaySchema = z.object({
+  id: z.string().trim().min(1, 'ID do gateway é obrigatório.').max(64),
+  status: z.enum(['Ativo', 'Inativo']).optional(),
+  environment: z.enum(['Produção', 'Sandbox']).optional(),
+  credentials: z.record(z.string(), z.string()).optional(),
+});
 
 export async function GET() {
+  const unauthorized = await requireAdminResponse();
+  if (unauthorized) return unauthorized;
+
   try {
     const list = await getAllGatewaysAsync();
     return NextResponse.json({ gateways: list });
@@ -12,14 +24,21 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const unauthorized = await requireAdminResponse();
+  if (unauthorized) return unauthorized;
+
   try {
     const body = await req.json();
-    const { id, status, environment, credentials } = body;
+    const parsed = gatewaySchema.safeParse(body);
 
-    if (!id) {
-      return NextResponse.json({ error: 'ID do gateway é obrigatório.' }, { status: 400 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Dados de gateway inválidos.' },
+        { status: 400 }
+      );
     }
 
+    const { id, status, environment, credentials } = parsed.data;
     const updated = saveGatewayConfig(id, {
       status,
       environment,

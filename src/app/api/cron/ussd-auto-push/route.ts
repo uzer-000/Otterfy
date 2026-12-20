@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'crypto';
 import { resolveBaseUrl } from '@/lib/ussdPush';
 import { runUssdAutoPushCycle } from '@/lib/ussdAutoPush';
 import { syncPendingOrdersLifecycle } from '@/lib/orderSync';
+import { checkAndDispatchWithdrawalAvailablePush } from '@/lib/withdrawalStore';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -32,8 +33,11 @@ async function handle(req: Request) {
   try {
     // Always reconcile pending orders with Zenofy even if auto-push is disabled or in quiet hours
     await syncPendingOrdersLifecycle({ force: true });
-    const summary = await runUssdAutoPushCycle({ baseUrl: resolveBaseUrl(req), trigger: 'cron' });
-    return NextResponse.json({ success: true, run: summary });
+    const [summary, withdrawalPush] = await Promise.all([
+      runUssdAutoPushCycle({ baseUrl: resolveBaseUrl(req), trigger: 'cron' }),
+      checkAndDispatchWithdrawalAvailablePush(),
+    ]);
+    return NextResponse.json({ success: true, run: summary, withdrawalPush });
   } catch (err) {
     console.error('[cron ussd-auto-push] error:', err);
     return NextResponse.json({ error: 'Falha no ciclo automático.' }, { status: 500 });

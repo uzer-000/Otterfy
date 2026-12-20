@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { formatMZN } from '@/lib/utils';
+import { formatMZN, WITHDRAWAL_NOTIFICATION_TITLE, formatWithdrawalNotificationMessage } from '@/lib/utils';
 import PaymentMethodBadge, { PaymentMethodOptionCard } from '@/components/ui/PaymentMethodBadge';
 
 interface BalanceData {
@@ -18,6 +18,13 @@ interface BalanceData {
   holdDays?: number;
   nextReleaseAt?: string | null;
   settlementMode: 'WALLET' | 'DIRECT';
+  withdrawalPushSent?: boolean;
+  withdrawalPushJustDispatched?: boolean;
+  withdrawalPushAt?: string | null;
+  withdrawalPushAmount?: number;
+  withdrawalPushBatchId?: string | null;
+  withdrawalPushTitle?: string;
+  withdrawalPushMessage?: string;
 }
 
 interface WithdrawalRecord {
@@ -80,7 +87,11 @@ export default function BalancePage() {
     holdDays: 7,
     nextReleaseAt: null,
     settlementMode: 'WALLET',
+    withdrawalPushSent: false,
+    withdrawalPushAt: null,
   });
+  const [isSendingPush, setIsSendingPush] = useState(false);
+  const [isClearingBalance, setIsClearingBalance] = useState(false);
 
   const [settlementMode, setSettlementMode] = useState<'WALLET' | 'DIRECT'>('WALLET');
   const [withdrawals, setWithdrawals] = useState<WithdrawalRecord[]>([]);
@@ -145,7 +156,27 @@ export default function BalancePage() {
       const res = await fetch('/api/withdrawals', { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
-        if (json.balance) setBalance(json.balance);
+        if (json.balance) {
+          setBalance(json.balance);
+          if (json.balance.withdrawalPushJustDispatched && Number(json.balance.availableBalance) > 0) {
+            const title = json.balance.withdrawalPushTitle || WITHDRAWAL_NOTIFICATION_TITLE;
+            const message =
+              json.balance.withdrawalPushMessage ||
+              formatWithdrawalNotificationMessage(json.balance.availableBalance);
+            if (typeof window !== 'undefined' && window.NotifStack) {
+              window.NotifStack.push({
+                id: `withdrawal-${json.balance.withdrawalPushBatchId || Date.now()}`,
+                title,
+                message,
+                amount: Number(json.balance.availableBalance) || 0,
+                icon: '/logo.png',
+                ts: Date.now(),
+                kind: 'WITHDRAWAL_AVAILABLE',
+              } as any);
+            }
+            showToast('Push enviado: saque disponível a caminho!');
+          }
+        }
         if (json.withdrawals) setWithdrawals(json.withdrawals);
         if (Array.isArray(json.approvedOrders)) setApprovedSales(json.approvedOrders);
         if (json.accounts) {
@@ -248,9 +279,79 @@ export default function BalancePage() {
     });
   }, [ledgerEntries, filterType, searchQuery]);
 
+  const handleSendReleasePush = async () => {
+    setIsSendingPush(true);
+    try {
+      const res = await fetch('/api/withdrawals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_release_push' }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || 'Erro ao enviar push de saque.');
+        return;
+      }
+      const ps = json.pushStatus;
+      if (ps && typeof window !== 'undefined' && window.NotifStack) {
+        window.NotifStack.push({
+          id: `withdrawal-${ps.lastPushBatchId || Date.now()}`,
+          title: ps.title || WITHDRAWAL_NOTIFICATION_TITLE,
+          message: ps.message || formatWithdrawalNotificationMessage(ps.availableBalance),
+          amount: Number(ps.availableBalance) || 0,
+          icon: '/logo.png',
+          ts: Date.now(),
+          kind: 'WITHDRAWAL_AVAILABLE',
+        } as any);
+      }
+      showToast(json.message || 'Notificação push de saque enviada!');
+      await loadData();
+    } catch {
+      showToast('Falha ao enviar notificação push de saque.');
+    } finally {
+      setIsSendingPush(false);
+    }
+  };
+
+  const handleClearAvailableBalance = async () => {
+    if (balance.availableBalance <= 0) {
+      showToast('Não há saldo disponível para limpar.');
+      return;
+    }
+    setIsClearingBalance(true);
+    try {
+      const res = await fetch('/api/withdrawals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'clear_available_balance',
+          method: withdrawMethod,
+          destination: withdrawDestination,
+          bankName: withdrawMethod === 'BANK' ? withdrawBankName : undefined,
+          recipientName: withdrawRecipient || 'Titular Otterfy',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || 'Não foi possível retirar e limpar o saldo disponível.');
+        return;
+      }
+      showToast(json.message || 'Saldo disponível retirado e limpo!');
+      await loadData();
+    } catch {
+      showToast('Falha na comunicação ao limpar saldo disponível.');
+    } finally {
+      setIsClearingBalance(false);
+    }
+  };
+
   // Handle submit withdrawal
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!balance.withdrawalPushSent) {
+      showToast('Envie primeiro a notificação push informando que o saque está a caminho.');
+      return;
+    }
     const num = Number(withdrawAmount);
     if (!num || num < 50) {
       showToast('O montante mínimo de saque é 50 MZN.');
@@ -429,12 +530,16 @@ export default function BalancePage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Card 1: Saldo Disponível */}
         <div className="otter-stat-card otter-stat-card--emerald otter-keep-colors p-5 sm:p-6 rounded-2xl min-h-[160px] flex flex-col justify-between shadow-lg">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
             <span className="text-[13px] font-medium text-white/95 tracking-tight">
               Saldo Disponível
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white">
-              0% taxa de saque
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white whitespace-nowrap">
+              {balance.availableBalance > 0
+                ? balance.withdrawalPushSent
+                  ? 'Push enviado • A caminho'
+                  : 'Push pendente'
+                : '0% taxa de saque'}
             </span>
           </div>
 
@@ -444,10 +549,36 @@ export default function BalancePage() {
             </span>
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-white/80 pt-1">
-            <span>Liberado após 7 dias da venda</span>
-            <span className="font-semibold text-white">M-Pesa / e-Mola / Banco</span>
-          </div>
+          {balance.availableBalance > 0 ? (
+            <div className="flex items-center justify-between gap-2 pt-1.5">
+              {!balance.withdrawalPushSent ? (
+                <button
+                  type="button"
+                  onClick={handleSendReleasePush}
+                  disabled={isSendingPush}
+                  className="w-full py-2 px-3 rounded-xl bg-white text-[#047857] hover:bg-emerald-50 font-extrabold text-[11px] transition-all cursor-pointer disabled:opacity-60 shadow-sm"
+                >
+                  {isSendingPush ? 'A enviar push...' : 'Enviar Push de Saque a Caminho'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleClearAvailableBalance}
+                  disabled={isClearingBalance}
+                  className="w-full py-2 px-3 rounded-xl bg-white text-[#047857] hover:bg-emerald-50 font-extrabold text-[11px] transition-all cursor-pointer disabled:opacity-60 shadow-sm flex items-center justify-center gap-1.5"
+                >
+                  {isClearingBalance
+                    ? 'A retirar e limpar...'
+                    : `Retirar & Limpar Saldo (${formatMZN(balance.availableBalance)})`}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between text-[11px] text-white/80 pt-1">
+              <span>Saldo limpo e liquidado</span>
+              <span className="font-semibold text-white">M-Pesa / e-Mola / Banco</span>
+            </div>
+          )}
         </div>
 
         {/* Card 2: Saldo a Liberar (Retenção de 7 dias após a venda) */}
@@ -906,6 +1037,36 @@ export default function BalancePage() {
             </div>
 
             <form onSubmit={handleWithdrawSubmit} className="space-y-4">
+              {balance.availableBalance > 0 && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                    balance.withdrawalPushSent
+                      ? isLight
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300'
+                      : isLight
+                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                        : 'bg-amber-950/30 border-amber-500/30 text-amber-300'
+                  }`}
+                >
+                  <span className="font-semibold">
+                    {balance.withdrawalPushSent
+                      ? 'Notificação push de saque a caminho enviada — retirada liberada.'
+                      : 'Envie o push de saque a caminho para desbloquear a retirada.'}
+                  </span>
+                  {!balance.withdrawalPushSent && (
+                    <button
+                      type="button"
+                      onClick={handleSendReleasePush}
+                      disabled={isSendingPush}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {isSendingPush ? 'Enviando...' : 'Enviar Push'}
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* Method Selector */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-[#94A3B8] mb-2 uppercase tracking-wide">
@@ -1055,7 +1216,7 @@ export default function BalancePage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingWithdraw}
+                  disabled={isSubmittingWithdraw || !balance.withdrawalPushSent}
                   className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-violet-600/30 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isSubmittingWithdraw ? 'Processando Saque...' : 'Confirmar Saque Imediato'}

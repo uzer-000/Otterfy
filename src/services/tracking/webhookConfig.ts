@@ -1,6 +1,30 @@
 import fs from 'fs';
 import path from 'path';
 import prisma from '@/lib/prisma';
+import { decryptSecretValue, encryptSecretValue } from '@/lib/crypto';
+
+const SENSITIVE_FIELD_KEYS = new Set(['secret', 'apiToken', 'authHeader', 'instanceKey']);
+
+function decryptIntegrationFields(fields: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(fields || {})) {
+    out[k] = SENSITIVE_FIELD_KEYS.has(k) && typeof v === 'string' ? decryptSecretValue(v) : v;
+  }
+  return out;
+}
+
+function encryptIntegrationList(list: StoredIntegrationConfig[]): StoredIntegrationConfig[] {
+  return list.map((item) => {
+    const encryptedFields: Record<string, string> = {};
+    for (const [k, v] of Object.entries(item.fields || {})) {
+      encryptedFields[k] =
+        SENSITIVE_FIELD_KEYS.has(k) && typeof v === 'string' && v.trim()
+          ? encryptSecretValue(v)
+          : v;
+    }
+    return { ...item, fields: encryptedFields };
+  });
+}
 
 export interface StoredIntegrationConfig {
   id: string; // 'meta' | 'webhook' | 'n8n' | 'utmify' | 'whatsapp' | 'salesfunnel' | 'membership'
@@ -161,7 +185,7 @@ function mergeWithDefaults(list: StoredIntegrationConfig[]): StoredIntegrationCo
       ...found,
       fields: {
         ...def.fields,
-        ...(found.fields || {}),
+        ...decryptIntegrationFields(found.fields || {}),
       },
       events: found.events && found.events.length > 0 ? found.events : def.events,
     };
@@ -264,14 +288,15 @@ export async function saveIntegrationConfig(
 
   memoryIntegrations = all;
   memoryIntegrationsExpiresAt = Date.now() + INTEGRATIONS_CACHE_TTL_MS;
-  await writeDbJson(CONFIG_EMAIL_INTEGRATIONS, 'System Integrations Config', all);
+  const encryptedAll = encryptIntegrationList(all);
+  await writeDbJson(CONFIG_EMAIL_INTEGRATIONS, 'System Integrations Config', encryptedAll);
 
   try {
     const dir = path.dirname(INTEGRATIONS_FILE_PATH);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(INTEGRATIONS_FILE_PATH, JSON.stringify(all, null, 2), 'utf8');
+    fs.writeFileSync(INTEGRATIONS_FILE_PATH, JSON.stringify(encryptedAll, null, 2), 'utf8');
   } catch {}
 
   return all;

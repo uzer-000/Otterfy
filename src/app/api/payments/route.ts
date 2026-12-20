@@ -3,22 +3,30 @@ import dbStore from '@/lib/store';
 import { syncPendingOrdersLifecycle } from '@/lib/orderSync';
 import { getEffectiveLostTimestampMs, isLostOrderStatus } from '@/lib/orderLifecycle';
 import { getMozambiqueDate, createMozambiqueDateUtc } from '@/lib/utils';
+import { requireSessionResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
+  const authRes = await requireSessionResponse();
+  if (authRes.error) return authRes.error;
+  const { ctx } = authRes;
+
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status') || undefined;
     const startDate = searchParams.get('startDate') || undefined;
     const endDate = searchParams.get('endDate') || undefined;
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '500', 10);
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const limit = Math.min(500, Math.max(1, parseInt(searchParams.get('limit') || '500', 10) || 500));
 
     // Sync active PENDING checkouts & expire orders older than 72 hours (throttled 15s)
     await syncPendingOrdersLifecycle();
 
-    const allOrdersUnfiltered = await dbStore.getOrders({ startDate, endDate });
+    const rawOrders = await dbStore.getOrders({ startDate, endDate });
+    const allOrdersUnfiltered = ctx.isAdmin
+      ? rawOrders
+      : rawOrders.filter((o) => o.product?.userId === ctx.userId);
     const allOrders =
       status && status !== 'ALL'
         ? status === 'LOST'

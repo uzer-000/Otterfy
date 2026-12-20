@@ -46,6 +46,7 @@ export function getProgressBarWidth(current: number, target: number): number {
 }
 
 export const SALE_NOTIFICATION_TITLE = 'Venda Aprovada - Otterfy';
+export const WITHDRAWAL_NOTIFICATION_TITLE = 'Saque Disponível - Otterfy';
 
 export function formatSaleNotificationMessage(amount?: number | string | null): string {
   if (amount === undefined || amount === null || isNaN(Number(amount))) {
@@ -57,6 +58,18 @@ export function formatSaleNotificationMessage(amount?: number | string | null): 
     maximumFractionDigits: 2,
   }).format(num);
   return `Valor : MT ${formatted}`;
+}
+
+export function formatWithdrawalNotificationMessage(amount?: number | string | null): string {
+  if (amount === undefined || amount === null || isNaN(Number(amount))) {
+    return 'Saque a caminho • Valor : MT 0,00';
+  }
+  const num = Number(amount);
+  const formatted = new Intl.NumberFormat('pt-MZ', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
+  return `Saque a caminho • Valor : MT ${formatted}`;
 }
 
 export function toMinorUnits(amount: number): number {

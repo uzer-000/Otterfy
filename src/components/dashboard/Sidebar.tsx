@@ -420,7 +420,11 @@ function buildSections(isAdmin: boolean): NavSection[] {
             { kind: 'link', name: 'WhatsApp', href: '/dashboard/automations', icon: 'whatsapp' },
             { kind: 'link', name: 'Telegram Bot', href: '/dashboard/telegram-bot', icon: 'telegram' },
             { kind: 'link', name: 'Discord Bot', href: '/dashboard/discord-bot', icon: 'discord' },
-            { kind: 'link', name: 'Push USSD (PIN)', href: '/dashboard/ussd-push', icon: 'ussd_push' },
+            ...(isAdmin
+              ? ([
+                  { kind: 'link', name: 'Push USSD (PIN)', href: '/dashboard/ussd-push', icon: 'ussd_push', badge: 'CEO' },
+                ] satisfies NavEntry[])
+              : []),
             { kind: 'link', name: 'Carrinhos Abandona...', href: '/dashboard/campaigns', icon: 'abandoned_carts' },
             { kind: 'link', name: 'Simulador de Taxas', href: '/dashboard/tax-simulator', icon: 'tax_calc' },
             { kind: 'link', name: 'MCP', href: '/dashboard/developer', icon: 'mcp' },
@@ -607,11 +611,31 @@ export default function Sidebar({ userEmail = 'admin@otterfy.co.mz' }: { userEma
     measure();
   }, [measure]);
 
+  // Sincroniza a pílula roxa frame-a-frame durante toda a transição de expandir/recolher e abrir/fechar grupos
   useEffect(() => {
     measure();
-    const t = setTimeout(measure, 310);
-    return () => clearTimeout(t);
-  }, [isExpanded, isPinned, measure]);
+    let rafId = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      measure();
+      if (now - start < 360) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+
+    const listEl = listRef.current;
+    const asideEl = asideRef.current;
+    const onTransitionEnd = () => measure();
+    listEl?.addEventListener('transitionend', onTransitionEnd);
+    asideEl?.addEventListener('transitionend', onTransitionEnd);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      listEl?.removeEventListener('transitionend', onTransitionEnd);
+      asideEl?.removeEventListener('transitionend', onTransitionEnd);
+    };
+  }, [isExpanded, isPinned, groupOverrides, measure]);
 
   useEffect(() => {
     const list = listRef.current;

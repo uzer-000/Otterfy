@@ -24,7 +24,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     redirect('/auth/login');
   }
 
-  if (!isAdminEmail(userEmail)) {
+  const isAdmin = isAdminEmail(userEmail);
+
+  if (!isAdmin) {
     const status = await getUserApprovalStatus(userEmail, session.user?.id);
     if (status !== 'APPROVED') {
       redirect('/auth/pending-approval');
@@ -35,7 +37,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     <div className="otter-dashboard-canvas flex flex-col md:flex-row h-dvh w-full max-w-[100vw] text-[#0F172A] dark:text-[#F8FAFC] overflow-hidden overscroll-x-none transition-colors">
       <Sidebar userEmail={userEmail} />
       <div className="flex-1 flex flex-col w-full max-w-full min-w-0 min-h-0 overflow-hidden bg-transparent text-[#0F172A] dark:text-[#F8FAFC] transition-colors">
-        <DashboardTopNav />
+        <DashboardTopNav isAdmin={isAdmin} />
         <main className="otter-main flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 lg:p-8 2xl:p-10 w-full max-w-full min-w-0">
           {children}
         </main>

@@ -13,6 +13,7 @@ export interface NotifItem {
   amount?: number;
   customerName?: string;
   method?: string;
+  kind?: string;
   icon?: string;
   ts: number;
 }
@@ -27,6 +28,7 @@ declare global {
         amount?: number;
         customerName?: string;
         method?: string;
+        kind?: string;
         icon?: string;
         ts?: number;
         openPanel?: boolean;
@@ -92,12 +94,15 @@ function loadFromStorage(): NotifItem[] {
       const id = String(n.id || makeFallbackId(n.ts, idx));
       if (seen.has(id)) return;
       seen.add(id);
+      const isWithdrawalNotif =
+        n.kind === 'WITHDRAWAL_AVAILABLE' || String(id).startsWith('withdrawal-');
       fresh.push({
         ...n,
         id,
-        title: SALE_NOTIFICATION_TITLE,
-        message:
-          n.amount !== undefined
+        title: isWithdrawalNotif && n.title ? n.title : SALE_NOTIFICATION_TITLE,
+        message: isWithdrawalNotif && n.message
+          ? n.message
+          : n.amount !== undefined
             ? formatSaleNotificationMessage(n.amount)
             : n.message || formatSaleNotificationMessage(0),
         icon: n.icon || '/logo.png',
@@ -376,9 +381,16 @@ export default function NotificationStack() {
           }
         });
 
-        // Preserva também eventuais itens locais ainda em animação
+        // Preserva também notificações de saque disponível já recebidas
         const mergedMap = new Map<string, NotifItem>();
         pendingLive.forEach((it) => mergedMap.set(it.id, it));
+        prev.forEach((it) => {
+          if (it.kind === 'WITHDRAWAL_AVAILABLE' || it.id.startsWith('withdrawal-')) {
+            if (!mergedMap.has(it.id)) {
+              mergedMap.set(it.id, it);
+            }
+          }
+        });
         serverById.forEach((it) => {
           // Mantém o timestamp local se acabou de pingar para evitar salto visual de tempo
           const prevMatch = prev.find((p) => p.id === it.id);
@@ -464,6 +476,7 @@ export default function NotificationStack() {
           amount: n.amount,
           customerName: n.customerName,
           method: n.method,
+          kind: (n as { kind?: string }).kind,
           icon: n.icon || '/logo.png',
           ts,
         };

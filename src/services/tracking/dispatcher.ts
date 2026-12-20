@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import webpush from 'web-push';
-import { formatSaleNotificationMessage, SALE_NOTIFICATION_TITLE } from '@/lib/utils';
+import {
+  formatSaleNotificationMessage,
+  formatWithdrawalNotificationMessage,
+  SALE_NOTIFICATION_TITLE,
+  WITHDRAWAL_NOTIFICATION_TITLE,
+} from '@/lib/utils';
 import {
   buildFbcFromFbclid,
   splitUtmAndMetaContext,
@@ -410,6 +415,72 @@ export async function dispatchSaleWebPush(order: OrderData, product?: { id?: str
   } catch (err) {
     console.warn('[WebPush Dispatch Warning]:', err);
   }
+}
+
+/**
+ * Sends Web Push notification informing the seller that a withdrawal / available balance
+ * has been released and is on the way.
+ */
+export async function dispatchWithdrawalWebPush(amount: number, releaseId: string) {
+  const safeAmount = Math.max(0, Number(amount) || 0);
+  const title = WITHDRAWAL_NOTIFICATION_TITLE;
+  const body = formatWithdrawalNotificationMessage(safeAmount);
+  const tag = `withdrawal-${releaseId}`;
+  let sentCount = 0;
+  let totalSubs = 0;
+
+  try {
+    ensureVapidConfigured();
+    const subs = await getPushSubscriptions();
+    totalSubs = subs?.length || 0;
+
+    if (subs && subs.length > 0 && VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+      const pushPayload = JSON.stringify({
+        title,
+        body,
+        icon: '/icon-192.png',
+        badge: '/logo.png',
+        tag,
+        orderId: releaseId,
+        amount: safeAmount,
+        kind: 'WITHDRAWAL_AVAILABLE',
+        url: '/dashboard/finances',
+      });
+
+      await Promise.allSettled(
+        subs.map(async (sub) => {
+          try {
+            await webpush.sendNotification(
+              {
+                endpoint: sub.endpoint,
+                keys: sub.keys,
+              },
+              pushPayload,
+              { TTL: 86400, urgency: 'high' }
+            );
+            sentCount += 1;
+          } catch (err: any) {
+            if (err?.statusCode === 404 || err?.statusCode === 410 || err?.statusCode === 403) {
+              await removePushSubscription(sub.endpoint);
+            } else {
+              console.warn('[WebPush Withdrawal Error]:', err?.statusCode || err?.message);
+            }
+          }
+        })
+      );
+    }
+  } catch (err) {
+    console.warn('[WebPush Withdrawal Warning]:', err);
+  }
+
+  return {
+    title,
+    body,
+    amount: safeAmount,
+    tag,
+    sentCount,
+    totalSubs,
+  };
 }
 
 /**

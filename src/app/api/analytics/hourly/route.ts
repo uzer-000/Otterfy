@@ -8,6 +8,7 @@ import {
   getMozambiqueDateString,
   createMozambiqueDateUtc,
 } from '@/lib/utils';
+import { requireSessionResponse } from '@/lib/security';
 
 // Server-side lightweight in-memory cache to eliminate redundant Neon DB egress
 const hourlyMemoryCache = new Map<string, { data: any; expiresAt: number }>();
@@ -21,6 +22,10 @@ const HOURS_LIST = [
 ];
 
 export async function GET(req: Request) {
+  const authRes = await requireSessionResponse();
+  if (authRes.error) return authRes.error;
+  const { ctx } = authRes;
+
   try {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get('date'); // YYYY-MM-DD
@@ -56,7 +61,8 @@ export async function GET(req: Request) {
     const daysInMonth = new Date(queryMonthYear, queryMonth + 1, 0).getDate();
     const endOfMonth = createMozambiqueDateUtc(queryMonthYear, queryMonth, daysInMonth, 23, 59, 59, 999);
 
-    const cacheKey = `${dateParam || 'default'}_${monthParam || 'default'}`;
+    const cacheScope = ctx.isAdmin ? 'admin' : ctx.userId;
+    const cacheKey = `${cacheScope}_${dateParam || 'default'}_${monthParam || 'default'}`;
     const forceFresh = searchParams.get('fresh') === '1';
     const cached = forceFresh ? undefined : hourlyMemoryCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
@@ -68,9 +74,11 @@ export async function GET(req: Request) {
     let monthOrders: { status: string; createdAt: Date | string }[] = [];
 
     try {
+      const ownerWhere = ctx.isAdmin ? {} : { product: { userId: ctx.userId } };
       const [dbDay, dbMonth] = await Promise.all([
         prisma.order.findMany({
           where: {
+            ...ownerWhere,
             createdAt: {
               gte: startOfDay,
               lte: endOfDay,
@@ -83,6 +91,7 @@ export async function GET(req: Request) {
         }),
         prisma.order.findMany({
           where: {
+            ...ownerWhere,
             createdAt: {
               gte: startOfMonth,
               lte: endOfMonth,
@@ -108,8 +117,12 @@ export async function GET(req: Request) {
           endDate: endOfMonth.toISOString(),
         }),
       ]);
-      dayOrders = fallbackDay;
-      monthOrders = fallbackMonth;
+      dayOrders = ctx.isAdmin
+        ? fallbackDay
+        : fallbackDay.filter((o) => o.product?.userId === ctx.userId);
+      monthOrders = ctx.isAdmin
+        ? fallbackMonth
+        : fallbackMonth.filter((o) => o.product?.userId === ctx.userId);
     }
 
     // Build 24-hour buckets using Mozambique local hour
