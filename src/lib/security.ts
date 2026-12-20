@@ -149,32 +149,13 @@ export async function requireSessionResponse(): Promise<
   if (ctx) {
     return { ctx };
   }
-  if (process.env.NODE_ENV !== 'production') {
-    // Allow local dev previews without session only when no non-approved user is signed in
-    const rawSession = await auth().catch(() => null);
-    if (!rawSession) {
-      return {
-        ctx: { userId: 'admin-local', userEmail: ADMIN_EMAIL, isAdmin: true },
-      };
-    }
-  }
   return { error: NextResponse.json({ error: 'Não autorizado.' }, { status: 401 }) };
 }
 
 export async function requireAdmin() {
   const ctx = await getAuthenticatedContext();
-  if (ctx) {
-    return ctx.isAdmin
-      ? { user: { id: ctx.userId, email: ctx.userEmail, name: 'Admin Otterfy' } }
-      : null;
-  }
-
-  if (process.env.NODE_ENV !== 'production') {
-    // Only allow dev fallback when no unprivileged session is active
-    const rawSession = await auth().catch(() => null);
-    if (!rawSession) {
-      return { user: { id: 'admin-local', email: ADMIN_EMAIL, name: 'Admin Otterfy' } };
-    }
+  if (ctx && ctx.isAdmin) {
+    return { user: { id: ctx.userId, email: ctx.userEmail, name: 'Admin Otterfy' } };
   }
   return null;
 }

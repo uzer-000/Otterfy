@@ -1,42 +1,35 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-
-const OtterLoadingAnimation = dynamic(() => import('./OtterLoadingAnimation'), {
-  ssr: false,
-});
+import OtterLoadingAnimation from './OtterLoadingAnimation';
 
 /**
- * Splash Screen inicial leve ao abrir a plataforma pela primeira vez na sessão.
- * No checkout (/pay), acesso (/access) e auth (/auth), é DESATIVADA para carregamento instantâneo.
+ * Splash Screen inicial ao abrir ou recarregar o aplicativo Otterfy (desktop e telemóvel).
+ * No checkout (/pay) e entrega (/access), é DESATIVADA para carregamento instantâneo ao comprador.
  */
 export default function OtterSplashScreen() {
   const pathname = usePathname();
   const skipSplash =
     !pathname ||
     pathname.startsWith('/pay') ||
-    pathname.startsWith('/access') ||
-    pathname.startsWith('/auth');
+    pathname.startsWith('/access');
 
-  const [mounted, setMounted] = useState(false);
+  const [mounted, setMounted] = useState(!skipSplash);
   const [isFadingOut, setIsFadingOut] = useState(false);
 
   useEffect(() => {
-    if (skipSplash) return;
+    if (skipSplash) {
+      setMounted(false);
+      return;
+    }
 
-    try {
-      if (sessionStorage.getItem('otterfy_splash_seen') === '1') return;
-      sessionStorage.setItem('otterfy_splash_seen', '1');
-    } catch {}
+    setMounted(true);
+    setIsFadingOut(false);
 
-    const fullAnimationMs = 850;
-    const fadeDurationMs = 220;
-
-    const showTimer = setTimeout(() => {
-      setMounted(true);
-    }, 0);
+    // Tempo suficiente para a animação oficial montar, acender a barra roxa e piscar os olhos
+    const fullAnimationMs = 2100;
+    const fadeDurationMs = 320;
 
     const fadeTimer = setTimeout(() => {
       setIsFadingOut(true);
@@ -47,7 +40,6 @@ export default function OtterSplashScreen() {
     }, fullAnimationMs + fadeDurationMs);
 
     return () => {
-      clearTimeout(showTimer);
       clearTimeout(fadeTimer);
       clearTimeout(unmountTimer);
     };
@@ -58,8 +50,8 @@ export default function OtterSplashScreen() {
   return (
     <div
       id="otter-splash-screen"
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-opacity duration-200 ease-out select-none otter-splash-container ${
-        isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-all duration-300 ease-out select-none otter-splash-container ${
+        isFadingOut ? 'opacity-0 scale-[1.02] pointer-events-none' : 'opacity-100 scale-100'
       }`}
       style={{
         backgroundColor: 'var(--otter-bg)',

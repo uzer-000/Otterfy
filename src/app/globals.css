@@ -1965,35 +1965,35 @@ svg.otter-sb-icon {
    Fiel a Animação de carregamento.html: curvas, tempos, cores e safe areas
    ========================================================================== */
 :root {
-  --otter-bg: #0e0b12;
-  --otter-ink: #a64bd6;
-  --otter-track: rgba(166, 75, 214, 0.2);
-  --otter-overlay-bg: rgba(14, 11, 18, 0.88);
+  --otter-bg: #ffffff;
+  --otter-ink: #7c3aed;
+  --otter-track: rgba(124, 58, 237, 0.16);
+  --otter-overlay-bg: rgba(255, 255, 255, 0.92);
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --otter-bg: #f4f2ee;
-    --otter-ink: #7b1fa2;
-    --otter-track: rgba(123, 31, 162, 0.14);
-    --otter-overlay-bg: rgba(244, 242, 238, 0.92);
+    --otter-bg: #ffffff;
+    --otter-ink: #7c3aed;
+    --otter-track: rgba(124, 58, 237, 0.16);
+    --otter-overlay-bg: rgba(255, 255, 255, 0.92);
   }
 }
 
 :root[data-theme="light"],
 [data-theme="light"] {
-  --otter-bg: #f4f2ee;
-  --otter-ink: #7b1fa2;
-  --otter-track: rgba(123, 31, 162, 0.14);
-  --otter-overlay-bg: rgba(244, 242, 238, 0.92);
+  --otter-bg: #ffffff;
+  --otter-ink: #7c3aed;
+  --otter-track: rgba(124, 58, 237, 0.16);
+  --otter-overlay-bg: rgba(255, 255, 255, 0.92);
 }
 
 :root[data-theme="dark"],
 [data-theme="dark"] {
-  --otter-bg: #0e0b12;
+  --otter-bg: #08070c;
   --otter-ink: #a64bd6;
   --otter-track: rgba(166, 75, 214, 0.2);
-  --otter-overlay-bg: rgba(14, 11, 18, 0.88);
+  --otter-overlay-bg: rgba(8, 7, 12, 0.88);
 }
 
 .otter-splash-container {

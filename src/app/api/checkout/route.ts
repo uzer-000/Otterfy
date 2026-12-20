@@ -358,8 +358,10 @@ export async function POST(req: Request) {
       });
     }
   } catch (error: unknown) {
-    console.error('Checkout error:', error);
-    const msg = error instanceof Error ? error.message : 'Erro interno do servidor.';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    console.error('[POST /api/checkout] internal error:', error);
+    return NextResponse.json(
+      { error: 'Não foi possível processar o pedido neste momento. Tente novamente.' },
+      { status: 500 }
+    );
   }
 }

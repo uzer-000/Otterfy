@@ -1,12 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, Suspense } from 'react';
-import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
-
-const OtterLoadingAnimation = dynamic(() => import('./OtterLoadingAnimation'), {
-  ssr: false,
-});
+import OtterLoadingAnimation from './OtterLoadingAnimation';
 
 interface GlobalLoadingContextType {
   startLoading: (key?: string) => void;
@@ -80,7 +76,7 @@ export default function GlobalLoadingProvider({ children }: { children: React.Re
       return;
     }
     const elapsed = Date.now() - visibleSinceRef.current;
-    const minAnimationMs = 350;
+    const minAnimationMs = 1500;
     const remaining = Math.max(0, minAnimationMs - elapsed);
     setTimeout(() => {
       setIsVisible(false);

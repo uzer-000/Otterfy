@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { signIn } from 'next-auth/react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -20,11 +20,17 @@ interface LoginClientProps {
 
 const LAST_AUTH_STORAGE_KEY = 'otterfy_last_auth_method';
 
-function RecentLoginBadge() {
+function LastAccessBadge({ isDark }: { isDark: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
+    <span
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
+        isDark
+          ? 'bg-violet-500/20 text-violet-200 border-violet-400/35'
+          : 'bg-violet-50 text-violet-700 border-violet-200'
+      }`}
+    >
       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-      Mais recente
+      Último acesso
     </span>
   );
 }
@@ -34,12 +40,14 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<'google' | 'apple' | null>(null);
+  const [showEmailForm, setShowEmailForm] = useState(Boolean(initialError));
   const [error, setError] = useState('');
   const [oauthNotice, setOauthNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [lastAuthMethod, setLastAuthMethod] = useState<AuthMethod>('google');
   const [errorShakeKey, setErrorShakeKey] = useState(0);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
   const { rubberProps, rubberStyle } = useRubberBand(24);
 
   useEffect(() => {
@@ -55,6 +63,13 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
     }
   }, []);
 
+  useEffect(() => {
+    if (showEmailForm) {
+      const id = window.setTimeout(() => emailInputRef.current?.focus(), 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [showEmailForm]);
+
   const triggerError = (message: string) => {
     setError(message);
     setErrorShakeKey((k) => k + 1);
@@ -62,6 +77,7 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
 
   useEffect(() => {
     if (initialError === 'AccessDenied') {
+      setShowEmailForm(true);
       triggerError('A sua conta foi recusada ou suspensa pela administração da Otterfy. Contacte o suporte.');
     } else if (initialError) {
       triggerError('Não foi possível concluir a autenticação. Verifique os seus dados e tente novamente.');
@@ -96,7 +112,7 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
           ? 'AUTH_GOOGLE_ID e AUTH_GOOGLE_SECRET'
           : 'AUTH_APPLE_ID e AUTH_APPLE_SECRET';
       setOauthNotice(
-        `O atalho de conta ${provider === 'google' ? 'Google' : 'Apple'} está pronto. Para ativar o login OAuth real neste ambiente, configure ${envHint} nas variáveis de ambiente.`
+        `O acesso com ${provider === 'google' ? 'Google' : 'Apple'} está pronto. Para ativar o login OAuth neste ambiente, configure ${envHint} nas variáveis de ambiente.`
       );
       return;
     }
@@ -160,293 +176,167 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
     }
   };
 
-  const inputClass = `w-full rounded-xl pl-10 pr-4 py-3 text-sm border outline-none transition-all duration-200 ${
+  const inputClass = `w-full rounded-2xl pl-11 pr-4 py-3.5 text-sm border outline-none transition-all duration-200 ${
     isDark
-      ? 'bg-[#0D0B14] border-[#231F31] text-white placeholder-slate-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20'
-      : 'bg-[#FAF8FF] border-violet-200/90 text-[#1E1035] placeholder-slate-400 focus:border-violet-600 focus:ring-2 focus:ring-violet-500/15 focus:bg-white'
+      ? 'bg-[#12101A] border-[#262235] text-white placeholder-slate-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20'
+      : 'bg-[#F8F6FC] border-violet-200/80 text-[#1E1035] placeholder-slate-400 focus:border-violet-600 focus:ring-2 focus:ring-violet-500/15 focus:bg-white'
   }`;
 
-  const oauthButtonClass = `otter-pressable w-full flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold border transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+  const primaryMethodButtonClass = `otter-pressable w-full flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-sm font-semibold border transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
     isDark
-      ? 'bg-[#171422] hover:bg-[#1E1A2B] border-[#262235] hover:border-violet-500/40 text-slate-100'
-      : 'bg-white hover:bg-[#FAF7FF] border-violet-200/80 hover:border-violet-400 text-[#1E1035] shadow-xs'
+      ? 'bg-[#151220] hover:bg-[#1D192B] border-[#2A253A] hover:border-violet-500/45 text-white'
+      : 'bg-white hover:bg-[#FAF7FF] border-violet-200/90 hover:border-violet-400 text-[#1E1035] shadow-xs'
   }`;
 
   return (
     <div
-      className={`min-h-screen flex ${
+      className={`min-h-dvh flex flex-col lg:flex-row ${
         isDark ? 'bg-[#07060B] text-white' : 'bg-white text-[#1E1035]'
       }`}
     >
-      {/* ── LEFT EDITORIAL FINTECH SHOWCASE (Branco & Roxo no modo claro) ── */}
-      <div
-        className={`otter-keep-colors hidden lg:flex lg:w-[48%] xl:w-[46%] flex-col justify-between p-10 xl:p-14 relative overflow-hidden text-white border-r ${
-          isDark
-            ? 'bg-[#0B0814] border-white/10'
-            : 'bg-gradient-to-br from-[#6D28D9] via-[#7C3AED] to-[#4C1D95] border-violet-500/20'
-        }`}
-      >
-        {/* Subtle architectural dot grid + aurora */}
-        <div
-          className="absolute inset-0 pointer-events-none opacity-45"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(167, 139, 250, 0.22) 1px, transparent 1px)',
-            backgroundSize: '24px 24px',
-          }}
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -top-32 -left-24 w-[440px] h-[440px] rounded-full bg-violet-600/30 blur-[130px] pointer-events-none"
-          aria-hidden="true"
-        />
-        <div
-          className="absolute -bottom-32 -right-20 w-[400px] h-[400px] rounded-full bg-emerald-500/20 blur-[130px] pointer-events-none"
-          aria-hidden="true"
+      {/* ── REAL EDITORIAL PHOTOGRAPH (Full-height on desktop left; top hero on mobile) ── */}
+      <div className="relative w-full h-[36vh] min-h-[210px] max-h-[340px] lg:h-auto lg:min-h-dvh lg:max-h-none lg:w-[50%] xl:w-[54%] shrink-0 overflow-hidden">
+        <Image
+          src="/auth-hero-dashboard.jpg"
+          alt="Otterfy — Painel de vendas e pagamentos móveis"
+          fill
+          priority
+          sizes="(max-width: 1024px) 100vw, 54vw"
+          className="object-cover object-center"
         />
 
-        {/* Brand header with official Otterfy white SVG logo */}
-        <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-3 group">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-500 via-violet-600 to-indigo-700 p-2 shadow-lg shadow-violet-600/35 ring-1 ring-white/20 flex items-center justify-center transition-transform group-hover:scale-105">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/logo-white.svg"
-                alt="Otterfy"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div>
-              <span className="text-xl font-black tracking-tight text-white block leading-none">
-                Otter<span className="text-violet-300">fy</span>
-              </span>
-              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-violet-300/80">
-                Moçambique
-              </span>
-            </div>
-          </Link>
-
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white/[0.07] border border-white/15 text-slate-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
-            Rede Operacional
-          </span>
-        </div>
-
-        {/* Center hero + Bento live preview card */}
-        <div className="relative z-10 space-y-8 my-auto py-8">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-violet-500/15 text-violet-200 border border-violet-400/30">
-              Acesso Seguro ao Painel
-            </div>
-            <h1 className="text-4xl xl:text-[42px] font-black leading-[1.1] tracking-tight text-white">
-              O centro de comando dos seus{' '}
-              <span className="bg-gradient-to-r from-violet-300 via-fuchsia-200 to-emerald-300 bg-clip-text text-transparent">
-                pagamentos.
-              </span>
-            </h1>
-            <p className="text-sm xl:text-base leading-relaxed max-w-md text-slate-300">
-              Receba pagamentos via M-Pesa e e-Mola com confirmação instantânea, links de checkout e relatórios em tempo real.
-            </p>
-          </div>
-
-          {/* Glassmorphic Fintech Preview Card */}
-          <div className="rounded-2xl bg-white/[0.05] border border-white/12 backdrop-blur-xl p-5 shadow-2xl space-y-4 max-w-md">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-violet-600/30 border border-violet-400/30 p-1.5 flex items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/logo-white.svg" alt="" className="w-full h-full object-contain" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Pulso de Vendas</p>
-                  <p className="text-[11px] text-slate-400">Checkout M-Pesa &bull; e-Mola</p>
-                </div>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                TEMPO REAL
-              </span>
-            </div>
-
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                  Volume processado hoje
-                </p>
-                <p className="text-2xl font-black text-white tracking-tight mt-0.5">
-                  MT 14.850,00
-                </p>
-              </div>
-              {/* Clean sparkline */}
-              <svg className="w-28 h-10 shrink-0" viewBox="0 0 120 40" fill="none" aria-hidden="true">
-                <defs>
-                  <linearGradient id="otterSparkGrad" x1="0" y1="0" x2="120" y2="0" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor="#A78BFA" />
-                    <stop offset="100%" stopColor="#34D399" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M2 32 C 18 30, 22 20, 38 22 C 52 24, 58 12, 74 14 C 88 16, 98 6, 118 4"
-                  stroke="url(#otterSparkGrad)"
-                  strokeWidth="2.75"
-                  strokeLinecap="round"
-                />
-                <circle cx="118" cy="4" r="3" fill="#34D399" />
-              </svg>
-            </div>
-
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
-              <span className="inline-flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-                Sessão Protegida
-              </span>
-              <span className="text-violet-300 font-semibold">USSD Push &lt; 3s</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Gateway logos footer */}
-        <div className="relative z-10 flex items-center justify-between gap-4 pt-4 border-t border-white/10">
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Gateways integrados
-            </p>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center justify-center h-9 px-3.5 rounded-xl bg-white/10 border border-white/15">
-                <Image
-                  src="/gateways/mpesa.png"
-                  alt="M-Pesa"
-                  width={68}
-                  height={24}
-                  className="object-contain h-5 w-auto rounded"
-                />
-              </div>
-              <div className="flex items-center justify-center h-9 px-3.5 rounded-xl bg-white/10 border border-white/15">
-                <Image
-                  src="/gateways/emola.png"
-                  alt="e-Mola"
-                  width={68}
-                  height={24}
-                  className="object-contain h-5 w-auto"
-                />
-              </div>
-            </div>
-          </div>
-          <p className="text-xs text-slate-400 hidden xl:block">
-            Otterfy &copy; {new Date().getFullYear()}
-          </p>
-        </div>
-      </div>
-
-      {/* ── RIGHT AUTHENTICATION PANEL ── */}
-      <div className="flex-1 flex flex-col justify-between p-5 sm:p-10 relative overflow-hidden">
-        {/* Soft ambient glow */}
+        {/* Soft edge fade into canvas on mobile so bottom auth zone flows naturally */}
         <div
-          className={`absolute top-0 right-0 w-96 h-96 rounded-full blur-[120px] pointer-events-none ${
-            isDark ? 'bg-violet-700/15' : 'bg-violet-300/30'
+          className={`lg:hidden absolute inset-x-0 bottom-0 h-24 pointer-events-none bg-gradient-to-t ${
+            isDark ? 'from-[#07060B] via-[#07060B]/60 to-transparent' : 'from-white via-white/60 to-transparent'
           }`}
           aria-hidden="true"
         />
 
-        {/* Top bar (Mobile Otterfy logo + theme switcher) */}
-        <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="lg:hidden inline-flex items-center gap-2.5">
-            <Image
-              src="/logo.png"
-              alt="Otterfy"
-              width={36}
-              height={36}
-              className="rounded-xl shadow-md object-contain"
-              priority
-            />
-            <span className={`text-lg font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-              Otter<span className="text-violet-600 dark:text-violet-400">fy</span>
+        {/* Subtle top scrim for clean Otterfy logo legibility */}
+        <div
+          className="absolute inset-x-0 top-0 h-24 pointer-events-none bg-gradient-to-b from-black/35 to-transparent"
+          aria-hidden="true"
+        />
+
+        {/* Clean brand mark anchored over top-left of real image */}
+        <div className="relative z-10 p-5 sm:p-8 flex items-center justify-between">
+          <Link href="/" className="inline-flex items-center gap-2.5 group">
+            <div className="w-10 h-10 rounded-xl bg-white/95 backdrop-blur-md p-1.5 shadow-md ring-1 ring-black/10 flex items-center justify-center transition-transform group-hover:scale-105">
+              <Image
+                src="/logo.png"
+                alt="Otterfy"
+                width={32}
+                height={32}
+                className="w-full h-full object-contain rounded-lg"
+                priority
+              />
+            </div>
+            <span className="text-lg font-black tracking-tight text-white drop-shadow-sm">
+              Otter<span className="text-violet-200">fy</span>
             </span>
           </Link>
 
-          <div className="hidden lg:block" />
+          {/* Theme toggle on mobile top-right */}
+          <div className="lg:hidden">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/90 backdrop-blur-md text-[#1E1035] shadow-sm cursor-pointer"
+            >
+              {isDark ? 'Claro' : 'Escuro'}
+            </button>
+          </div>
+        </div>
+      </div>
 
+      {/* ── CLEAN BOX-FREE AUTH SURFACE PUSHED TO THUMB REACH ── */}
+      <div className="flex-1 flex flex-col justify-between px-5 pt-2 pb-6 sm:px-10 sm:py-8 lg:px-14 xl:px-20">
+        {/* Desktop theme toggle top-right */}
+        <div className="hidden lg:flex items-center justify-end">
           <OtterTooltip label={isDark ? 'Mudar para Branco e Roxo' : 'Mudar para Escuro'} side="left">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                 isDark
                   ? 'bg-[#12101A] border-[#231F31] text-slate-300 hover:text-white'
-                  : 'bg-white border-violet-200 text-violet-800 hover:bg-violet-50 shadow-xs'
+                  : 'bg-white border-violet-200 text-violet-800 hover:bg-violet-50'
               }`}
             >
-              {isDark ? (
-                <>
-                  <svg className="w-3.5 h-3.5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-                  </svg>
-                  Branco &amp; Roxo
-                </>
-              ) : (
-                <>
-                  <svg className="w-3.5 h-3.5 text-violet-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-                  </svg>
-                  Escuro
-                </>
-              )}
+              {isDark ? 'Branco & Roxo' : 'Escuro'}
             </button>
           </OtterTooltip>
         </div>
 
-        {/* Center Auth Card */}
+        {/* Bottom-anchored interactive stack: natural thumb zone on mobile & calm balance on desktop */}
         <div
           {...rubberProps}
           style={rubberStyle}
-          className="relative z-10 w-full max-w-[440px] mx-auto my-auto py-6"
+          className="mt-auto w-full max-w-[390px] mx-auto pt-4 lg:pt-8"
         >
-          <div
-            className={`otter-scale-enter relative rounded-3xl overflow-hidden p-6 sm:p-8 ${
-              isDark
-                ? 'bg-[#110F18]/95 border border-[#231F31] shadow-2xl shadow-black/60'
-                : 'bg-white border border-violet-200/80 shadow-xl shadow-violet-950/8'
-            }`}
-          >
-            {/* Accent top bar */}
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-600 via-fuchsia-500 to-emerald-400" />
-
-            {/* Card Header with Real Otterfy Logo */}
-            <div className="flex items-center gap-3.5 mb-6">
-              <div
-                className={`w-12 h-12 rounded-2xl p-1.5 flex items-center justify-center shrink-0 border ${
-                  isDark
-                    ? 'bg-[#1B1726] border-violet-500/30 shadow-lg shadow-violet-900/30'
-                    : 'bg-violet-50 border-violet-200/80 shadow-sm'
-                }`}
-              >
-                <Image
-                  src="/logo.png"
-                  alt="Logo Otterfy"
-                  width={40}
-                  height={40}
-                  className="w-full h-full object-contain rounded-xl"
-                  priority
-                />
-              </div>
-              <div>
-                <h2 className={`text-xl sm:text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Aceder à Otterfy
-                </h2>
-                <p className={`text-xs sm:text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Entre rapidamente com a sua conta
-                </p>
-              </div>
+          {/* Minimal header — zero fluff text, zero card border */}
+          <div className="mb-6 flex items-center gap-3">
+            <div
+              className={`hidden lg:flex w-11 h-11 rounded-2xl p-1.5 items-center justify-center shrink-0 border ${
+                isDark ? 'bg-[#171422] border-violet-500/30' : 'bg-violet-50 border-violet-200/80'
+              }`}
+            >
+              <Image
+                src="/logo.png"
+                alt="Otterfy"
+                width={34}
+                height={34}
+                className="w-full h-full object-contain rounded-lg"
+                priority
+              />
             </div>
+            <h1 className={`text-2xl sm:text-[26px] font-black tracking-tight ${isDark ? 'text-white' : 'text-[#1E1035]'}`}>
+              Entrar na Otterfy
+            </h1>
+          </div>
 
-            {/* Social Login Shortcuts (Google & Apple) */}
-            <div className="space-y-2.5">
+          {/* Error message with Shake on Error */}
+          {error && (
+            <div
+              key={errorShakeKey}
+              role="alert"
+              className="otter-shake-error mb-4 flex items-start gap-2.5 bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-300 rounded-2xl p-3.5 text-xs leading-relaxed"
+            >
+              <svg className="w-4 h-4 mt-0.5 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  fillRule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
+                  clipRule="evenodd"
+                />
+              </svg>
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* OAuth notice if provider keys are not configured */}
+          {oauthNotice && (
+            <div
+              className={`mb-4 rounded-2xl p-3.5 text-xs border leading-relaxed ${
+                isDark
+                  ? 'bg-violet-500/10 border-violet-500/30 text-violet-200'
+                  : 'bg-violet-50 border-violet-200 text-violet-800'
+              }`}
+            >
+              {oauthNotice}
+            </div>
+          )}
+
+          {!showEmailForm ? (
+            /* ── GOOGLE & APPLE FIRST + EMAIL AS A CLEAN BUTTON (NO DIVIDERS) ── */
+            <div className="otter-scale-enter space-y-3">
               <button
                 type="button"
                 onClick={() => handleOAuthLogin('google')}
                 disabled={loading || oauthLoading !== null}
-                className={oauthButtonClass}
+                className={primaryMethodButtonClass}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -471,14 +361,14 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
                     {oauthLoading === 'google' ? 'A ligar ao Google...' : 'Continuar com Google'}
                   </span>
                 </span>
-                {lastAuthMethod === 'google' && <RecentLoginBadge />}
+                {lastAuthMethod === 'google' && <LastAccessBadge isDark={isDark} />}
               </button>
 
               <button
                 type="button"
                 onClick={() => handleOAuthLogin('apple')}
                 disabled={loading || oauthLoading !== null}
-                className={oauthButtonClass}
+                className={primaryMethodButtonClass}
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <svg
@@ -493,64 +383,58 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
                     {oauthLoading === 'apple' ? 'A ligar à Apple...' : 'Continuar com Apple'}
                   </span>
                 </span>
-                {lastAuthMethod === 'apple' && <RecentLoginBadge />}
+                {lastAuthMethod === 'apple' && <LastAccessBadge isDark={isDark} />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setError('');
+                  setOauthNotice('');
+                  setShowEmailForm(true);
+                }}
+                disabled={loading || oauthLoading !== null}
+                className={primaryMethodButtonClass}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <svg
+                    className={`w-5 h-5 shrink-0 ${isDark ? 'text-violet-300' : 'text-violet-600'}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={1.9}
+                    aria-hidden="true"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+                  </svg>
+                  <span className="truncate">Continuar com E-mail</span>
+                </span>
+                {lastAuthMethod === 'credentials' && <LastAccessBadge isDark={isDark} />}
               </button>
             </div>
-
-            {/* OAuth info notice if provider env vars are not yet configured */}
-            {oauthNotice && (
-              <div
-                className={`mt-3 rounded-xl p-3 text-xs border leading-relaxed ${
-                  isDark
-                    ? 'bg-violet-500/10 border-violet-500/30 text-violet-200'
-                    : 'bg-violet-50 border-violet-200 text-violet-800'
-                }`}
-              >
-                {oauthNotice}
-              </div>
-            )}
-
-            {/* Divider */}
-            <div className="my-5 flex items-center gap-3">
-              <div className={`h-px flex-1 ${isDark ? 'bg-[#231F31]' : 'bg-slate-200'}`} />
-              <div className="flex items-center gap-2">
-                <span className={`text-[11px] font-semibold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  ou com e-mail
-                </span>
-                {lastAuthMethod === 'credentials' && <RecentLoginBadge />}
-              </div>
-              <div className={`h-px flex-1 ${isDark ? 'bg-[#231F31]' : 'bg-slate-200'}`} />
-            </div>
-
-            {/* Error message with Shake on Error */}
-            {error && (
-              <div
-                key={errorShakeKey}
-                role="alert"
-                className="otter-shake-error mb-4 flex items-start gap-2.5 bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-300 rounded-xl p-3.5 text-xs leading-relaxed"
-              >
-                <svg className="w-4 h-4 mt-0.5 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                  <path
-                    fillRule="evenodd"
-                    d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                    clipRule="evenodd"
-                  />
-                </svg>
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* Email & Password Form */}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="email"
-                  className={`block text-xs font-semibold mb-1.5 ${
-                    isDark ? 'text-slate-300' : 'text-slate-700'
+          ) : (
+            /* ── EMAIL & PASSWORD FORM REVEALED ONLY ON DEMAND ── */
+            <div className="otter-scale-enter space-y-3.5">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setShowEmailForm(false);
+                  }}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    isDark ? 'text-violet-300 hover:text-white' : 'text-violet-700 hover:text-violet-900'
                   }`}
                 >
-                  E-mail
-                </label>
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                  </svg>
+                  Voltar
+                </button>
+                {lastAuthMethod === 'credentials' && <LastAccessBadge isDark={isDark} />}
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-3">
                 <div className="relative">
                   <svg
                     className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${
@@ -565,27 +449,19 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
                     <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
                   </svg>
                   <input
+                    ref={emailInputRef}
                     id="email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className={inputClass}
-                    placeholder="seu@email.com"
+                    placeholder="O seu e-mail"
+                    aria-label="E-mail"
                     required
                     autoComplete="email"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="password"
-                  className={`block text-xs font-semibold mb-1.5 ${
-                    isDark ? 'text-slate-300' : 'text-slate-700'
-                  }`}
-                >
-                  Senha
-                </label>
                 <div className="relative">
                   <svg
                     className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${
@@ -605,14 +481,15 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className={`${inputClass} pr-11`}
-                    placeholder="••••••••"
+                    placeholder="Senha"
+                    aria-label="Senha"
                     required
                     autoComplete="current-password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className={`absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer ${
+                    className={`absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer ${
                       isDark ? 'text-slate-400 hover:text-slate-200' : 'text-slate-400 hover:text-slate-600'
                     } transition-colors`}
                     aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
@@ -629,63 +506,38 @@ export default function LoginClient({ configuredOAuth, initialError }: LoginClie
                     )}
                   </button>
                 </div>
-              </div>
 
-              <button
-                type="submit"
-                disabled={loading || oauthLoading !== null}
-                className="laser-button w-full py-3 px-4 text-sm font-bold text-white mt-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {loading ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <svg aria-hidden="true" className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    A entrar na conta...
-                  </span>
-                ) : (
-                  <span className="flex items-center justify-center gap-2">
-                    Entrar na Conta
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                    </svg>
-                  </span>
-                )}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="laser-button w-full py-3.5 px-4 text-sm font-bold text-white rounded-2xl disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {loading ? 'A entrar...' : 'Entrar'}
+                </button>
+              </form>
 
-            {/* Sign up link */}
-            <p className={`mt-5 text-center text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              Não tem conta?{' '}
-              <Link
-                href="/auth/signup"
-                className="text-violet-600 dark:text-violet-400 hover:underline font-bold"
-              >
-                Criar conta grátis
-              </Link>
-            </p>
-
-            {/* Legal policy links */}
-            <div
-              className={`mt-5 pt-4 border-t text-center text-xs flex flex-wrap items-center justify-center gap-3 ${
-                isDark ? 'border-[#231F31] text-slate-400' : 'border-slate-100 text-slate-500'
-              }`}
-            >
-              <Link href="/privacidade" className="hover:underline">Privacidade</Link>
-              <span aria-hidden="true">&bull;</span>
-              <Link href="/termos" className="hover:underline">Termos</Link>
-              <span aria-hidden="true">&bull;</span>
-              <Link href="/cookies" className="hover:underline">Cookies</Link>
-              <span aria-hidden="true">&bull;</span>
-              <Link href="/reembolso" className="hover:underline">Reembolso</Link>
+              <p className={`text-center text-xs pt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                Não tem conta?{' '}
+                <Link href="/auth/signup" className="text-violet-600 dark:text-violet-400 hover:underline font-semibold">
+                  Criar conta
+                </Link>
+              </p>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Bottom mobile-friendly note */}
-        <div className={`relative z-10 text-center text-xs ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-          Otterfy &bull; Checkout &amp; Pagamentos Digitais
+          {/* Always keep Privacy Policy & Terms anchored cleanly at the bottom (no dividers) */}
+          <div
+            className={`mt-7 text-center text-xs flex flex-wrap items-center justify-center gap-4 ${
+              isDark ? 'text-slate-400' : 'text-slate-500'
+            }`}
+          >
+            <Link href="/privacidade" className="hover:underline">
+              Política de Privacidade
+            </Link>
+            <Link href="/termos" className="hover:underline">
+              Termos de Uso
+            </Link>
+          </div>
         </div>
       </div>
     </div>
