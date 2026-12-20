@@ -577,7 +577,7 @@ export default function NotificationStack() {
               top: `${panelTop}px`,
               zIndex: 90,
               opacity: panelOpen ? 1 : 0,
-              transform: panelOpen ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, -10px, 0) scale(0.96)',
+              transform: panelOpen ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, -10px, 0) scale(0.97)',
               visibility: panelOpen ? 'visible' : 'hidden',
               transition: panelOpen
                 ? 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s'
@@ -651,7 +651,7 @@ export default function NotificationStack() {
                 }}
                 className={`relative ${
                   rowOpen
-                    ? 'overflow-y-auto overflow-x-hidden cursor-default'
+                    ? 'otter-rubber-scroll overflow-y-auto overflow-x-hidden cursor-default'
                     : isAnimatingCollapse
                     ? 'overflow-hidden cursor-pointer'
                     : 'overflow-visible cursor-pointer'

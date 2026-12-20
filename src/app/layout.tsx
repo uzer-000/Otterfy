@@ -22,7 +22,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f2ee" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#0e0b12" },
   ],
 };
@@ -57,8 +57,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{
             __html: `
               html, body {
-                background-color: #F5F3FA;
-                color: #0F172A;
+                background-color: #FFFFFF;
+                color: #1E1035;
                 max-width: 100vw;
                 overflow-x: hidden;
                 overscroll-behavior-x: none;
@@ -71,11 +71,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               html:has(#pay-checkout-root-container),
               body:has(#pay-checkout-root-container),
               [data-theme="checkout"],
-              [data-theme="checkout"] body,
-              [data-theme="light"],
-              [data-theme="light"] body {
+              [data-theme="checkout"] body {
                 background-color: #F5F3FA !important;
                 color: #0F172A !important;
+              }
+              [data-theme="light"],
+              [data-theme="light"] body {
+                background-color: #FFFFFF !important;
+                color: #1E1035 !important;
               }
             `,
           }}
@@ -100,7 +103,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body className="min-h-full w-full max-w-[100vw] overflow-x-hidden flex flex-col bg-[#F5F3FA] text-[#0F172A] font-sans">
+      <body className="min-h-full w-full max-w-[100vw] overflow-x-hidden flex flex-col bg-white text-[#1E1035] font-sans">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[10000] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-emerald-700 focus:text-white focus:font-bold focus:text-sm focus:shadow-xl"

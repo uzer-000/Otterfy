@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import dbStore from '@/lib/store';
 import { enrichCheckoutSettingsWithBumpImages } from '@/lib/orderBumpImages';
 import CheckoutForm from '@/components/checkout/CheckoutForm';
@@ -11,6 +12,22 @@ interface PageProps {
   params: Promise<{
     productId: string;
   }>;
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const resolvedParams = await params;
+  const cleanProductId = decodeURIComponent(resolvedParams?.productId || '').trim();
+  if (cleanProductId.toLowerCase() === 'demo') {
+    return {
+      title: 'Checkout — Curso de Marketing Digital Pro',
+      description: 'Finalizar pagamento seguro via M-Pesa ou e-Mola.',
+    };
+  }
+  const product = await dbStore.getCheckoutProductById(cleanProductId).catch(() => null);
+  return {
+    title: product?.name ? `Checkout — ${product.name}` : 'Checkout de Pagamento',
+    description: 'Finalizar pagamento seguro via M-Pesa ou e-Mola.',
+  };
 }
 
 export default async function CheckoutPage({ params }: PageProps) {
@@ -63,7 +80,7 @@ export default async function CheckoutPage({ params }: PageProps) {
             </div>
           </div>
         </main>
-        <LegalFooter variant="light" />
+        <LegalFooter variant="light" checkoutOnly={true} />
       </div>
     );
   }
@@ -165,7 +182,7 @@ export default async function CheckoutPage({ params }: PageProps) {
         </div>
       </main>
 
-      <LegalFooter variant="light" />
+      <LegalFooter variant="light" checkoutOnly={true} />
     </div>
   );
 }

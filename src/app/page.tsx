@@ -185,56 +185,56 @@ export default function HomePage() {
 
       {/* Floating Animated Sale Ping Badge (Top Right Desktop) */}
       <div
-        className={`fixed top-6 right-6 z-40 hidden md:flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#14121D]/90 border border-violet-500/30 backdrop-blur-md shadow-2xl transition-all duration-500 ${
+        className={`fixed top-6 right-6 z-40 hidden md:flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-white/95 dark:bg-[#14121D]/90 border border-violet-200 dark:border-violet-500/30 backdrop-blur-md shadow-xl transition-all duration-500 ${
           pingVisible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-2 scale-95'
         }`}
       >
-        <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold shrink-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping absolute" />
-          <svg className="w-4 h-4 text-emerald-400 relative z-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold shrink-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping absolute" />
+          <svg className="w-4 h-4 text-emerald-600 dark:text-emerald-400 relative z-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
           </svg>
         </div>
         <div className="text-left leading-tight">
-          <div className="text-[11px] font-bold text-white flex items-center gap-1.5">
+          <div className="text-[11px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <span>Venda Aprovada!</span>
-            <span className="text-[9px] px-1.5 py-0.2 rounded bg-violet-600/20 text-violet-300 font-mono">
+            <span className="text-[9px] px-1.5 py-0.2 rounded bg-violet-100 dark:bg-violet-600/20 text-violet-700 dark:text-violet-300 font-mono">
               {recentSale.city}
             </span>
           </div>
-          <div className="text-[11px] text-slate-300 font-mono mt-0.5">
-            <strong className="text-emerald-400">MT {recentSale.amount}</strong> via {recentSale.method}
+          <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono mt-0.5">
+            <strong className="text-emerald-700 dark:text-emerald-400">MT {recentSale.amount}</strong> via {recentSale.method}
           </div>
         </div>
       </div>
 
       {/* Floating Speed Badge (Bottom Left Desktop) */}
-      <div className="fixed bottom-6 left-6 z-40 hidden lg:flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-[#14121D]/80 border border-white/10 backdrop-blur-md text-[11px] text-slate-300 shadow-xl">
-        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+      <div className="fixed bottom-6 left-6 z-40 hidden lg:flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-white/95 dark:bg-[#14121D]/80 border border-violet-200 dark:border-white/10 backdrop-blur-md text-[11px] text-slate-700 dark:text-slate-300 shadow-lg">
+        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
         <span>Aprovação instantânea via USSD Push em &lt; 3s</span>
-        <span className="text-violet-400 font-bold">🇲🇿</span>
+        <span className="text-violet-700 dark:text-violet-400 font-bold">🇲🇿</span>
       </div>
 
       {/* ── TOP HEADER / BRAND ── */}
       <header className="w-full pt-8 sm:pt-10 px-4 text-center">
         <div className="inline-flex items-center gap-2.5 group">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-violet-600 via-purple-600 to-indigo-500 p-0.5 shadow-lg shadow-violet-600/30 group-hover:scale-105 transition-transform flex items-center justify-center">
-            <div className="w-full h-full bg-[#0E0C15] rounded-[14px] flex items-center justify-center overflow-hidden">
+            <div className="w-full h-full bg-white dark:bg-[#0E0C15] rounded-[14px] flex items-center justify-center overflow-hidden">
               <Image
-                src="/logo-icon.png"
+                src="/logo.png"
                 alt="Otterfy"
-                width={30}
-                height={30}
+                width={32}
+                height={32}
                 className="object-contain drop-shadow"
                 priority
               />
             </div>
           </div>
           <div className="text-left">
-            <h1 className="text-2xl font-black tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent leading-none">
-              Otterfy
+            <h1 className="text-2xl font-black tracking-tight text-[#1E1035] dark:text-white leading-none">
+              Otter<span className="text-violet-600 dark:text-violet-400">fy</span>
             </h1>
-            <span className="text-[10px] font-bold text-violet-400 tracking-wider uppercase">
+            <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400 tracking-wider uppercase">
               Checkout Moçambique 🇲🇿
             </span>
           </div>
@@ -260,8 +260,15 @@ export default function HomePage() {
               </p>
             </div>
 
-            {/* Segmented Switcher Toggle: [ Entrar ] | [ Criar Conta ] */}
-            <div className="p-1 rounded-2xl bg-[#0B0910] border border-white/10 grid grid-cols-2 gap-1 relative">
+            {/* Segmented Switcher Toggle with Transform-based Indicator (transform, not left) */}
+            <div
+              className="p-1 rounded-2xl bg-violet-50 dark:bg-[#0B0910] border border-violet-200/80 dark:border-white/10 grid grid-cols-2 gap-1 relative"
+              style={{ '--tab-index': mode === 'login' ? 0 : 1 } as React.CSSProperties}
+            >
+              <span
+                aria-hidden="true"
+                className="otter-tab-indicator otter-keep-colors absolute top-1 bottom-1 left-1 w-[calc(50%-6px)] rounded-xl bg-violet-600 shadow-md shadow-violet-600/30 pointer-events-none"
+              />
               <button
                 type="button"
                 onClick={() => {
@@ -269,10 +276,10 @@ export default function HomePage() {
                   setError('');
                   setSuccessMsg('');
                 }}
-                className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+                className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center ${
                   mode === 'login'
-                    ? 'bg-violet-600 text-white shadow-md shadow-violet-600/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'otter-keep-colors text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-violet-700 dark:hover:text-white'
                 }`}
               >
                 Entrar na Conta
@@ -285,20 +292,20 @@ export default function HomePage() {
                   setError('');
                   setSuccessMsg('');
                 }}
-                className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
+                className={`relative z-10 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer text-center ${
                   mode === 'signup'
-                    ? 'bg-violet-600 text-white shadow-md shadow-violet-600/30'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'otter-keep-colors text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-violet-700 dark:hover:text-white'
                 }`}
               >
                 Criar Nova Conta
               </button>
             </div>
 
-            {/* Error Message Alert */}
+            {/* Error Message Alert with Shake on Error */}
             {error && (
-              <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-start gap-2.5 animate-in fade-in zoom-in-95 duration-150">
-                <svg className="w-4 h-4 text-red-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="otter-shake-error p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-300 text-xs flex items-start gap-2.5">
+                <svg className="w-4 h-4 text-red-500 dark:text-red-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
                 <span>{error}</span>
@@ -307,8 +314,8 @@ export default function HomePage() {
 
             {/* Success Message Alert */}
             {successMsg && (
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2.5 animate-in fade-in duration-150">
-                <svg className="w-4 h-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="otter-scale-enter p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2.5">
+                <svg className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                 </svg>
                 <span>{successMsg}</span>
@@ -317,7 +324,7 @@ export default function HomePage() {
 
             {/* ── LOGIN FORM ── */}
             {mode === 'login' ? (
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <form key="login-form" onSubmit={handleLoginSubmit} className="otter-slide-left space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Email de Acesso
@@ -394,7 +401,7 @@ export default function HomePage() {
               </form>
             ) : (
               /* ── SIGNUP FORM ── */
-              <form onSubmit={handleSignupSubmit} className="space-y-3.5">
+              <form key="signup-form" onSubmit={handleSignupSubmit} className="otter-slide-right space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
                     Nome Completo
@@ -514,23 +521,23 @@ export default function HomePage() {
             )}
 
             {/* ── GATEWAYS TRUST FOOTER ── */}
-            <div className="pt-4 border-t border-white/5 space-y-2.5 text-center">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <div className="pt-4 border-t border-violet-100 dark:border-white/5 space-y-2.5 text-center">
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">
                 Pagamentos Móveis Integrados
               </span>
               <div className="flex items-center justify-center gap-3">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-violet-50/80 dark:bg-white/5 border border-violet-200/80 dark:border-white/10">
                   <div className="w-5 h-5 rounded-md bg-white p-0.5 flex items-center justify-center">
                     <Image src="/gateways/mpesa.png" alt="M-Pesa" width={20} height={20} className="object-contain" />
                   </div>
-                  <span className="text-xs font-bold text-white">M-Pesa</span>
+                  <span className="text-xs font-bold text-slate-800 dark:text-white">M-Pesa</span>
                 </div>
 
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-violet-50/80 dark:bg-white/5 border border-violet-200/80 dark:border-white/10">
                   <div className="w-5 h-5 rounded-md bg-white p-0.5 flex items-center justify-center">
                     <Image src="/gateways/emola.png" alt="e-Mola" width={20} height={20} className="object-contain" />
                   </div>
-                  <span className="text-xs font-bold text-white">e-Mola</span>
+                  <span className="text-xs font-bold text-slate-800 dark:text-white">e-Mola</span>
                 </div>
               </div>
             </div>

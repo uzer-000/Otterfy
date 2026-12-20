@@ -292,8 +292,7 @@ export default function PublicStorefrontPage() {
 
                     <Link
                       href={`/pay/${product.id}`}
-                      className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs text-slate-950 transition-all shadow-md hover:opacity-95"
-                      style={{ backgroundColor: config.accentColor || '#10b981' }}
+                      className="otter-keep-colors w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-[#16A34A] to-[#059669] hover:from-[#15803D] hover:to-[#047857] transition-all shadow-md"
                     >
                       Comprar Agora
                       <ArrowRight className="w-4 h-4" />

@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Gerencie suas vendas M-Pesa & e-Mola e receba notificações em tempo real.',
     start_url: '/dashboard',
     display: 'standalone',
-    background_color: '#0e0b12',
-    theme_color: '#0e0b12',
+    background_color: '#ffffff',
+    theme_color: '#7c3aed',
     orientation: 'portrait',
     icons: [
       {

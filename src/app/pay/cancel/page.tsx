@@ -59,14 +59,6 @@ async function CancelContent({ orderId }: { orderId?: string }) {
 
   return (
     <div className="bg-white border border-slate-200 rounded-3xl p-8 max-w-lg w-full mx-auto text-center shadow-xl">
-      {/* Brand Header */}
-      <div className="flex items-center justify-center gap-2 mb-6">
-        <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
-          <img src="/logo.png" alt="Logótipo da Otterfy" className="w-full h-full object-contain" />
-        </div>
-        <span className="font-extrabold text-xl tracking-tight text-slate-900">Otter<span className="text-emerald-700">fy</span></span>
-      </div>
-
       <div className="w-16 h-16 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-red-200">
         <svg aria-hidden="true" className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -100,10 +92,8 @@ async function CancelContent({ orderId }: { orderId?: string }) {
       )}
 
       <div className="text-center pt-3 border-t border-slate-100">
-        <p className="text-slate-600 text-xs flex items-center justify-center gap-1.5">
-          <span>Processado por</span>
-          <img src="/logo.png" alt="" aria-hidden="true" className="w-3.5 h-3.5 object-contain inline-block align-middle" />
-          <strong className="text-slate-900">Otterfy</strong>
+        <p className="text-slate-600 text-xs">
+          Pagamento seguro via M-Pesa e e-Mola
         </p>
       </div>
     </div>
@@ -119,7 +109,7 @@ export default async function CancelPage({ searchParams }: PageProps) {
           <CancelContent orderId={params.ref} />
         </Suspense>
       </main>
-      <LegalFooter variant="light" />
+      <LegalFooter variant="light" checkoutOnly={true} />
     </div>
   );
 }

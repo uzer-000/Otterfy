@@ -140,7 +140,7 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
           utmifyPixelId={utmifyPixelId}
           orderId={order.id}
           productId={order.productId}
-          productName={product?.name || 'Produto Otterfy'}
+          productName={product?.name || 'Produto Digital'}
           amount={order.amount}
           advancedMatching={advancedMatching}
           redirectUrl={upsellUrl}
@@ -170,17 +170,10 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
         utmifyPixelId={utmifyPixelId}
         orderId={order.id}
         productId={order.productId}
-        productName={product?.name || 'Produto Otterfy'}
+        productName={product?.name || 'Produto Digital'}
         amount={order.amount}
         advancedMatching={advancedMatching}
       />
-      {/* Brand Header */}
-      <div className="flex items-center justify-center gap-2 mb-2">
-        <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
-          <img src="/logo.png" alt="Otterfy" className="w-full h-full object-contain" />
-        </div>
-        <span className="font-extrabold text-xl tracking-tight text-gray-900">Otter<span className="text-purple-600">fy</span></span>
-      </div>
 
       {/* Main Success Container */}
       <div className="bg-white border border-gray-100 rounded-3xl p-6 sm:p-8 shadow-xl space-y-6 text-gray-900">
@@ -305,7 +298,7 @@ async function SuccessContent({ orderId }: { orderId?: string }) {
           <div className="space-y-2 text-xs">
             <div className="flex justify-between items-center pb-2 border-b border-gray-200">
               <span className="text-gray-600">Item Principal</span>
-              <span className="font-semibold text-gray-900">{product?.name || 'Produto Otterfy'}</span>
+              <span className="font-semibold text-gray-900">{product?.name || 'Produto Digital'}</span>
             </div>
 
             {order.hasOrderBump && (
@@ -400,7 +393,7 @@ export default async function SuccessPage({ searchParams }: PageProps) {
           <SuccessContent orderId={resolvedOrderId} />
         </Suspense>
       </main>
-      <LegalFooter variant="light" />
+      <LegalFooter variant="light" checkoutOnly={true} />
     </div>
   );
 }

@@ -18,14 +18,15 @@
 }
 
 :root {
-  --bg-main: #F5F3FA;
+  interpolate-size: allow-keywords;
+  --bg-main: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-surface-hover: #EDE9FE;
-  --bg-input: #F8FAFC;
-  --border-color: #CBD5E1;
-  --text-primary: #0F172A;
-  --text-secondary: #334155;
-  --text-muted: #475569;
+  --bg-surface-hover: #F5F0FF;
+  --bg-input: #FAF8FF;
+  --border-color: #E4D9FF;
+  --text-primary: #1E1035;
+  --text-secondary: #4C3B6E;
+  --text-muted: #6B5B8C;
 }
 
 [data-theme="dark"] {
@@ -41,14 +42,14 @@
 
 [data-theme="light"],
 [data-theme="checkout"] {
-  --bg-main: #F5F3FA;
+  --bg-main: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-surface-hover: #EDE9FE;
-  --bg-input: #F8FAFC;
-  --border-color: #CBD5E1;
-  --text-primary: #0F172A;
-  --text-secondary: #334155;
-  --text-muted: #475569;
+  --bg-surface-hover: #F5F0FF;
+  --bg-input: #FAF8FF;
+  --border-color: #E4D9FF;
+  --text-primary: #1E1035;
+  --text-secondary: #4C3B6E;
+  --text-muted: #6B5B8C;
 }
 
 body {
@@ -58,8 +59,8 @@ body {
 
 [data-theme="light"] body,
 [data-theme="checkout"] body {
-  background-color: #F5F3FA !important;
-  color: #0F172A !important;
+  background-color: #FFFFFF !important;
+  color: #1E1035 !important;
 }
 
 [data-theme="dark"]:not(:has(#pay-checkout-root-container)) body {
@@ -712,13 +713,13 @@ label {
 button:not(:disabled),
 a:not([aria-disabled="true"]),
 [role="button"]:not([aria-disabled="true"]) {
-  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 140ms var(--ease-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)), opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 button:not(:disabled):active,
 a:not([aria-disabled="true"]):active,
 [role="button"]:not([aria-disabled="true"]):active {
-  transform: scale(0.98) translateZ(0);
+  transform: scale(0.97) translateZ(0);
 }
 
 /* Custom scrollbar ultra leve */
@@ -855,16 +856,24 @@ a:not([aria-disabled="true"]):active,
 }
 
 /* ==========================================================================
-   MOTION SYSTEM — navegação ultra fluida 60/120 FPS (desktop + mobile)
+   MOTION SYSTEM — 10 Niche Animation Hacks (60/120 FPS desktop + mobile)
    ========================================================================== */
 :root {
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.2, 0.9, 0.28, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring-snappy: cubic-bezier(0.18, 1.12, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* curva estilo iOS sheet nativo */
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --dur-slow: 300ms;
+}
+
+/* 7. Instant theme switch: desativa transições por 1 frame para troca instantânea */
+.otter-theme-switching *,
+.otter-theme-switching *::before,
+.otter-theme-switching *::after {
+  transition: none !important;
 }
 
 /* Entrada suave e instantânea de cada página (app/dashboard/template.tsx).
@@ -882,7 +891,7 @@ a:not([aria-disabled="true"]):active,
   animation: otter-page-in 160ms var(--ease-out-expo) backwards;
 }
 
-/* Utilitários suaves de fade e zoom com aceleração de hardware */
+/* 1. Scale from 0.97 + 9. Velocity springs */
 @keyframes otter-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -893,14 +902,109 @@ a:not([aria-disabled="true"]):active,
   to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
 }
 
+.otter-scale-enter {
+  transform-origin: center;
+  animation: otter-zoom-in var(--dur-base) var(--ease-spring-snappy) backwards;
+}
+
+/* 2. Press feedback explícito para cartões e controles táteis */
+.otter-pressable {
+  transition: transform 140ms var(--ease-spring-snappy), box-shadow 180ms var(--ease-spring), border-color 150ms ease;
+}
+.otter-pressable:active {
+  transform: scale(0.97) translateZ(0);
+}
+
+/* 3. Shake on error (feedback horizontal imediato em campos ou alertas inválidos) */
+@keyframes otter-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  16% { transform: translate3d(-6px, 0, 0); }
+  33% { transform: translate3d(6px, 0, 0); }
+  50% { transform: translate3d(-4px, 0, 0); }
+  68% { transform: translate3d(4px, 0, 0); }
+  84% { transform: translate3d(-2px, 0, 0); }
+}
+
+.otter-shake-error {
+  animation: otter-shake 380ms var(--ease-spring) both;
+}
+
+/* 4. Directional slides (GPU transform translate3d) */
+@keyframes otter-slide-from-right {
+  from { opacity: 0; transform: translate3d(16px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes otter-slide-from-left {
+  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes otter-slide-from-up {
+  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes otter-slide-from-down {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.otter-slide-right {
+  animation: otter-slide-from-right 240ms var(--ease-spring) both;
+}
+
+.otter-slide-left {
+  animation: otter-slide-from-left 240ms var(--ease-spring) both;
+}
+
+.otter-slide-up {
+  animation: otter-slide-from-up 240ms var(--ease-spring) both;
+}
+
+.otter-slide-down {
+  animation: otter-slide-from-down 240ms var(--ease-spring) both;
+}
+
+/* 5. Smooth height: auto (via interpolate-size + fallback grid) */
+.otter-height-auto {
+  overflow: hidden;
+  transition: height 280ms var(--ease-spring), opacity 220ms ease;
+}
+
+/* 6. Transform, not left (indicador de abas/segmentos por GPU) */
+.otter-tab-indicator {
+  transform: translate3d(calc(var(--tab-index, 0) * 100%), 0, 0);
+  transition: transform 260ms var(--ease-spring-snappy);
+  will-change: transform;
+}
+
+/* 8. Tooltip skip delay (escala de 0.97 + mola) */
+.otter-tooltip {
+  opacity: 0;
+  transform: scale(0.97) translate3d(0, 2px, 0);
+  transition: opacity 130ms ease, transform 180ms var(--ease-spring-snappy);
+}
+
+.otter-tooltip[data-open="true"] {
+  opacity: 1;
+  transform: scale(1) translate3d(0, 0, 0);
+}
+
+/* 10. Rubber banding para containers deslizantes */
+.otter-rubber-scroll {
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .animate-fadeIn {
   will-change: opacity;
   animation: otter-fade-in var(--dur-base) var(--ease-out-expo) backwards;
 }
 
 .animate-in {
-  will-change: opacity;
-  animation: otter-fade-in var(--dur-base) var(--ease-out-expo) backwards;
+  will-change: opacity, transform;
+  animation: otter-zoom-in var(--dur-base) var(--ease-spring-snappy) backwards;
 }
 
 .animate-in.zoom-in-95 {
@@ -1080,12 +1184,11 @@ body {
 }
 
 [data-theme="light"] .otter-dashboard-canvas {
-  background-color: #ECE7FA;
+  background-color: #FFFFFF;
   background-image:
-    radial-gradient(ellipse 56% 52% at 90% 18%, rgba(139, 92, 246, 0.16) 0%, rgba(167, 139, 250, 0.07) 45%, transparent 76%),
-    radial-gradient(ellipse 48% 52% at 82% 72%, rgba(196, 181, 253, 0.22) 0%, transparent 74%),
-    radial-gradient(ellipse 48% 44% at 18% 85%, rgba(124, 58, 237, 0.08) 0%, transparent 70%),
-    linear-gradient(106deg, #E8E1FA 0%, #EFEAFB 36%, #F4F0FD 70%, #E5DCFA 100%);
+    radial-gradient(ellipse 56% 50% at 92% 14%, rgba(124, 58, 237, 0.10) 0%, rgba(167, 139, 250, 0.04) 45%, transparent 76%),
+    radial-gradient(ellipse 46% 48% at 14% 88%, rgba(124, 58, 237, 0.06) 0%, transparent 70%),
+    linear-gradient(125deg, #FFFFFF 0%, #FAF8FF 52%, #F5F0FF 100%);
   background-repeat: no-repeat;
 }
 
@@ -1096,7 +1199,8 @@ body {
 }
 
 [data-theme="light"] .otter-topnav {
-  background-color: rgba(247, 244, 254, 0.72);
+  background-color: rgba(255, 255, 255, 0.90);
+  border-color: rgba(124, 58, 237, 0.14);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -1133,18 +1237,18 @@ body {
   box-shadow: 0 10px 32px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(196, 181, 253, 0.3), 0 0 25px -4px rgba(124, 58, 237, 0.22);
 }
 
-/* Light Mode: Iluminação sutil e limpa sobre fundo lilás suave */
+/* Light Mode: Branco puro & roxo limpo */
 [data-theme="light"] .otter-widget-card {
-  background-color: rgba(255, 255, 255, 0.78) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-color: rgba(124, 58, 237, 0.14) !important;
-  border-top-color: rgba(124, 58, 237, 0.45) !important;
+  border-color: rgba(124, 58, 237, 0.16) !important;
+  border-top-color: rgba(124, 58, 237, 0.52) !important;
   background-image: 
-    radial-gradient(120% 90% at 50% 0%, rgba(139, 92, 246, 0.13) 0%, rgba(124, 58, 237, 0.035) 40%, transparent 75%),
-    linear-gradient(180deg, rgba(237, 233, 254, 0.8) 0%, rgba(245, 243, 255, 0.3) 25%, transparent 55%) !important;
-  box-shadow: 0 2px 12px -2px rgba(124, 58, 237, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
-  color: #0F172A !important;
+    radial-gradient(120% 90% at 50% 0%, rgba(124, 58, 237, 0.08) 0%, rgba(139, 92, 246, 0.02) 40%, transparent 75%),
+    linear-gradient(180deg, rgba(245, 240, 255, 0.75) 0%, rgba(255, 255, 255, 0.95) 28%, transparent 55%) !important;
+  box-shadow: 0 2px 14px -2px rgba(124, 58, 237, 0.07), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  color: #1E1035 !important;
 }
 
 [data-theme="light"] .otter-widget-card:hover {
@@ -1289,19 +1393,19 @@ body {
 }
 
 [data-theme="light"] .otter-sidebar {
-  --sb-bg: rgba(250, 248, 255, 0.76);
-  --sb-border: rgba(124, 58, 237, 0.14);
-  --sb-text: #1E293B;
-  --sb-text-muted: #64748B;
-  --sb-label: #64748B;
-  --sb-icon: #64748B;
-  --sb-hover: rgba(0, 0, 0, 0.04);
-  --sb-pill-bg: rgba(124, 58, 237, 0.08);
-  --sb-pill-border: rgba(124, 58, 237, 0.25);
-  --sb-pill-shadow: 0 2px 8px rgba(124, 58, 237, 0.08);
-  --sb-sub-pill-bg: rgba(124, 58, 237, 0.06);
-  --sb-control-bg: #F8FAFC;
-  --sb-control-border: #E2E8F0;
+  --sb-bg: rgba(255, 255, 255, 0.94);
+  --sb-border: rgba(124, 58, 237, 0.15);
+  --sb-text: #1E1035;
+  --sb-text-muted: #5B4B7D;
+  --sb-label: #7C3AED;
+  --sb-icon: #6D28D9;
+  --sb-hover: rgba(124, 58, 237, 0.06);
+  --sb-pill-bg: rgba(124, 58, 237, 0.10);
+  --sb-pill-border: rgba(124, 58, 237, 0.28);
+  --sb-pill-shadow: 0 2px 10px rgba(124, 58, 237, 0.10);
+  --sb-sub-pill-bg: rgba(124, 58, 237, 0.07);
+  --sb-control-bg: #FAF8FF;
+  --sb-control-border: #E4D9FF;
   --sb-menu-bg: #FFFFFF;
 }
 
@@ -2291,17 +2395,17 @@ html:has(#pay-checkout-root-container) body {
 @keyframes otter-ios-notif-pop {
   0% {
     opacity: 0;
-    transform: translateY(-26px) scale(0.9);
-    filter: blur(3px);
+    transform: translate3d(0, -18px, 0) scale(0.97);
+    filter: blur(2px);
   }
   58% {
     opacity: 1;
-    transform: translateY(3px) scale(1.015);
+    transform: translate3d(0, 2px, 0) scale(1.01);
     filter: blur(0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
     filter: blur(0);
   }
 }
@@ -2309,17 +2413,17 @@ html:has(#pay-checkout-root-container) body {
 @keyframes otter-ios-notif-pop-expanded {
   0% {
     opacity: 0;
-    transform: translateY(-14px) scale(0.92);
-    filter: blur(3px);
+    transform: translate3d(0, -10px, 0) scale(0.97);
+    filter: blur(2px);
   }
   60% {
     opacity: 1;
-    transform: translateY(2px) scale(1.012);
+    transform: translate3d(0, 2px, 0) scale(1.008);
     filter: blur(0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
     filter: blur(0);
   }
 }

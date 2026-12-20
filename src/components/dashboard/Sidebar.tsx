@@ -14,6 +14,7 @@ import {
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { logoutAction } from '@/app/dashboard/actions';
+import { rubberBandDistance } from '@/lib/useRubberBand';
 
 /* -------------------------------------------------------------------------- */
 /*                                   ÍCONES                                   */
@@ -674,7 +675,8 @@ export default function Sidebar({ userEmail = 'admin@otterfy.co.mz' }: { userEma
       if (d.axis === 'x') aside.dataset.dragging = 'true';
     }
     if (d.axis !== 'x') return;
-    d.dx = Math.min(0, dx);
+    // Rubber banding: elastic resistance when pulling right past the open drawer edge
+    d.dx = dx > 0 ? rubberBandDistance(dx, 220, 0.28) : dx;
     aside.style.transform = `translate3d(${d.dx}px, 0, 0)`;
   };
 

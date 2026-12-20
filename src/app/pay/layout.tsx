@@ -61,23 +61,6 @@ export default function PayLayout({
       }}
       className="pay-checkout-root light min-h-dvh w-full max-w-[100vw] overflow-x-hidden overscroll-x-none bg-[#F5F3FA] text-[#0F172A] antialiased font-sans"
     >
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `
-            (function() {
-              try {
-                document.documentElement.setAttribute('data-theme', 'checkout');
-                document.documentElement.classList.remove('dark');
-                document.documentElement.style.colorScheme = 'light';
-                if (document.body) {
-                  document.body.style.backgroundColor = '#F5F3FA';
-                  document.body.style.color = '#0F172A';
-                }
-              } catch(e) {}
-            })();
-          `,
-        }}
-      />
       {children}
     </div>
   );

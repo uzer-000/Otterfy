@@ -77,6 +77,7 @@ export default function CheckoutForm({
   const [status, setStatus] = useState<'form' | 'submitting' | 'error'>('form');
   const [submitStage, setSubmitStage] = useState<'creating' | 'redirecting' | 'opening_pin'>('creating');
   const [errorMessage, setErrorMessage] = useState('');
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   // Form Fields
   const [name, setName] = useState('');
@@ -355,6 +356,11 @@ export default function CheckoutForm({
 
     setValidationErrors(errors);
     if (Object.keys(errors).length > 0) {
+      if (formRef.current) {
+        formRef.current.classList.remove('otter-shake-error');
+        void formRef.current.offsetWidth;
+        formRef.current.classList.add('otter-shake-error');
+      }
       const firstId = errors.name ? 'name' : errors.phone ? 'phone' : 'acceptedTerms';
       const el = typeof document !== 'undefined' ? document.getElementById(firstId) : null;
       if (el) {
@@ -546,7 +552,13 @@ export default function CheckoutForm({
         {/* Top subtle emerald accent line */}
         <div className="h-1 w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669]" />
 
-      <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-6 space-y-3.5 sm:space-y-4" style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}>
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        noValidate
+        className="p-4 sm:p-6 space-y-3.5 sm:space-y-4"
+        style={{ backgroundColor: '#FFFFFF', color: '#0F172A' }}
+      >
         {/* ========================================================================= */}
         {/* 1. TOP HEADER: COMPRA SEGURA & MOÇAMBIQUE                                 */}
         {/* ========================================================================= */}
@@ -990,7 +1002,7 @@ export default function CheckoutForm({
         <button
           type="submit"
           disabled={status === 'submitting'}
-          className="otter-keep-colors checkout-cta-attention w-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#059669] hover:from-[#047857] hover:to-[#059669] shadow-[0_10px_25px_-5px_rgba(5,150,105,0.4)] hover:shadow-[0_14px_30px_-5px_rgba(5,150,105,0.5)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] disabled:opacity-75 text-white font-extrabold text-base sm:text-lg py-4 px-4 rounded-xl flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-700 focus:ring-offset-2"
+          className="otter-keep-colors checkout-cta-attention w-full bg-gradient-to-r from-[#16A34A] via-[#10B981] to-[#059669] hover:from-[#15803D] hover:to-[#047857] shadow-[0_10px_25px_-5px_rgba(22,163,74,0.42)] hover:shadow-[0_14px_30px_-5px_rgba(22,163,74,0.52)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] disabled:opacity-75 text-white font-extrabold text-base sm:text-lg py-4 px-4 rounded-xl flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
         >
           {status === 'submitting' ? (
             <span className="flex items-center gap-2 text-white">

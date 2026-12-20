@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import AwardsModal from './AwardsModal';
 import NotificationStack from './NotificationStack';
+import OtterTooltip from '@/components/ui/OtterTooltip';
+import { applyThemeInstant } from '@/lib/theme';
 import {
   formatMZN,
   formatProgressPercent,
@@ -166,15 +168,7 @@ export default function DashboardTopNav() {
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
-    localStorage.setItem('otterfy-theme', nextTheme);
-    document.documentElement.setAttribute('data-theme', nextTheme);
-    document.documentElement.style.colorScheme = nextTheme;
-    if (document.body) {
-      document.body.style.backgroundColor = '';
-      document.body.style.color = '';
-    }
-    window.dispatchEvent(new Event('themechange'));
-    window.dispatchEvent(new Event('storage'));
+    applyThemeInstant(nextTheme);
   };
 
   // Register Service Worker & Subscribe to Real Background Web Push (works when app/browser is closed!)
@@ -722,41 +716,43 @@ export default function DashboardTopNav() {
             {/* Notification Stack (histórico de vendas aprovadas reais) */}
             <NotificationStack />
 
-            {/* Dark / Light Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Alternar para tema ${theme === 'dark' ? 'Claro' : 'Escuro'}`}
-              className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-[#121016] hover:bg-violet-50 dark:hover:bg-[#1A1820] border border-slate-200 dark:border-[#1E1B26] text-slate-600 dark:text-[#94A3B8] hover:text-slate-900 dark:hover:text-[#F8FAFC] flex items-center justify-center transition-colors cursor-pointer"
-              title={`Alternar para tema ${theme === 'dark' ? 'Claro' : 'Escuro'}`}
-            >
-              {theme === 'dark' ? (
-                <svg className="w-4 h-4 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
-                </svg>
-              ) : (
-                <svg className="w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
-                </svg>
-              )}
-            </button>
+            {/* Dark / Light Theme Toggle (instant switch + skip-delay tooltip) */}
+            <OtterTooltip label={`Tema ${theme === 'dark' ? 'Branco e Roxo' : 'Escuro'}`} side="bottom">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={`Alternar para tema ${theme === 'dark' ? 'Claro' : 'Escuro'}`}
+                className="w-9 h-9 rounded-xl bg-white dark:bg-[#121016] hover:bg-violet-50 dark:hover:bg-[#1A1820] border border-violet-200/80 dark:border-[#1E1B26] text-slate-600 dark:text-[#94A3B8] hover:text-violet-700 dark:hover:text-[#F8FAFC] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {theme === 'dark' ? (
+                  <svg className="w-4 h-4 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4 text-violet-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                  </svg>
+                )}
+              </button>
+            </OtterTooltip>
 
             {/* Profile Avatar */}
-            <button
-              type="button"
-              onClick={() => setProfileModalOpen(true)}
-              aria-label="Abrir perfil do utilizador"
-              className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600/20 to-violet-700/30 dark:from-violet-600/30 dark:to-violet-900/40 border border-violet-500/30 flex items-center justify-center text-xs font-black text-violet-700 dark:text-violet-300 hover:border-violet-500 transition-all cursor-pointer relative overflow-hidden"
-              title="Perfil Administrador"
-            >
-              {profileAvatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={profileAvatar} alt="Foto de perfil" className="w-full h-full object-cover" />
-              ) : (
-                <span>AD</span>
-              )}
-              <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white dark:border-[#121016]" aria-hidden="true" />
-            </button>
+            <OtterTooltip label="Perfil Administrador" side="bottom">
+              <button
+                type="button"
+                onClick={() => setProfileModalOpen(true)}
+                aria-label="Abrir perfil do utilizador"
+                className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600/15 to-violet-700/25 dark:from-violet-600/30 dark:to-violet-900/40 border border-violet-500/30 flex items-center justify-center text-xs font-black text-violet-700 dark:text-violet-300 hover:border-violet-500 transition-all cursor-pointer relative overflow-hidden"
+              >
+                {profileAvatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={profileAvatar} alt="Foto de perfil" className="w-full h-full object-cover" />
+                ) : (
+                  <span>AD</span>
+                )}
+                <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white dark:border-[#121016]" aria-hidden="true" />
+              </button>
+            </OtterTooltip>
           </div>
         </div>
       </header>
