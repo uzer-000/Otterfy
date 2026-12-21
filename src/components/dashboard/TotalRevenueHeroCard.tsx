@@ -153,7 +153,7 @@ export default function TotalRevenueHeroCard({
           className={`w-full rounded-[14px] p-5 sm:p-6 transition-all relative z-10 ${
             isLight
               ? 'bg-white text-[#0F172A]'
-              : 'bg-[#121016] text-[#F8FAFC]'
+              : 'bg-[#221342] text-[#F8FAFC]'
           }`}
         >
           {/* Top Row: Faturamento Total + Current Level Badge & Award Photo Slot */}
