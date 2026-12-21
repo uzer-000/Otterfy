@@ -1170,58 +1170,46 @@ body {
 }
 
 /* ==========================================================================
-   OTTERFY DASHBOARD ATMOSPHERIC CANVAS (Gradiente Roxo Não-Uniforme Esq -> Dir)
+   OTTERFY DASHBOARD CANVAS (Sem fade roxo — fundo sólido mais escuro para contrastar com os widgets roxos)
    ========================================================================== */
 .otter-dashboard-canvas {
-  background-color: #06040C;
-  background-image:
-    radial-gradient(ellipse 58% 52% at 92% 18%, rgba(167, 139, 250, 0.16) 0%, rgba(124, 58, 237, 0.08) 42%, transparent 74%),
-    radial-gradient(ellipse 46% 56% at 88% 64%, rgba(196, 181, 253, 0.10) 0%, rgba(109, 40, 217, 0.06) 46%, transparent 78%),
-    radial-gradient(ellipse 52% 44% at 46% 96%, rgba(91, 33, 182, 0.16) 0%, transparent 70%),
-    radial-gradient(ellipse 44% 55% at 12% 28%, rgba(76, 29, 149, 0.11) 0%, transparent 72%),
-    linear-gradient(106deg, #06040C 0%, #0A0716 30%, #140D2C 66%, #201444 100%);
-  background-repeat: no-repeat;
+  background-color: #050408;
+  background-image: none;
 }
 
 [data-theme="light"] .otter-dashboard-canvas {
-  background-color: #FFFFFF;
-  background-image:
-    radial-gradient(ellipse 56% 50% at 92% 14%, rgba(124, 58, 237, 0.10) 0%, rgba(167, 139, 250, 0.04) 45%, transparent 76%),
-    radial-gradient(ellipse 46% 48% at 14% 88%, rgba(124, 58, 237, 0.06) 0%, transparent 70%),
-    linear-gradient(125deg, #FFFFFF 0%, #FAF8FF 52%, #F5F0FF 100%);
-  background-repeat: no-repeat;
+  background-color: #ECE7F8;
+  background-image: none;
 }
 
 .otter-topnav {
-  background-color: rgba(8, 6, 16, 0.52);
+  background-color: rgba(7, 5, 11, 0.90);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 
 [data-theme="light"] .otter-topnav {
-  background-color: rgba(255, 255, 255, 0.90);
-  border-color: rgba(124, 58, 237, 0.14);
+  background-color: rgba(255, 255, 255, 0.94);
+  border-color: rgba(124, 58, 237, 0.16);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 
 /* ==========================================================================
-   OTTERFY WIDGET CARD GRADIENT (Ambient Fade Grading)
-   Gradiente suave e gradual no topo de cada widget da Otterfy (inspirado no print).
-   Destaque roxo/violeta signature, com calibragem premium para Dark & Light mode.
+   OTTERFY WIDGET CARD (Base roxa rica com alto contraste sobre o fundo mais escuro)
    ========================================================================== */
 .otter-widget-card {
   position: relative;
-  background-color: rgba(17, 14, 28, 0.72);
+  background-color: #140F24;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(139, 92, 246, 0.14);
-  border-top-color: rgba(167, 139, 250, 0.42) !important;
-  background-image: 
-    radial-gradient(120% 90% at 50% 0%, rgba(139, 92, 246, 0.22) 0%, rgba(124, 58, 237, 0.08) 38%, transparent 75%),
-    linear-gradient(180deg, rgba(124, 58, 237, 0.12) 0%, rgba(124, 58, 237, 0.02) 28%, transparent 55%);
+  border: 1px solid rgba(139, 92, 246, 0.24);
+  border-top-color: rgba(167, 139, 250, 0.48) !important;
+  background-image:
+    radial-gradient(120% 90% at 50% 0%, rgba(124, 58, 237, 0.20) 0%, rgba(109, 40, 217, 0.08) 42%, transparent 78%),
+    linear-gradient(180deg, rgba(124, 58, 237, 0.12) 0%, rgba(20, 15, 36, 0) 60%);
   background-repeat: no-repeat;
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(167, 139, 250, 0.18);
+  box-shadow: 0 6px 24px -4px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(167, 139, 250, 0.18);
   transform: translateZ(0);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -1968,7 +1956,7 @@ svg.otter-sb-icon {
   --otter-bg: #ffffff;
   --otter-ink: #7c3aed;
   --otter-track: rgba(124, 58, 237, 0.16);
-  --otter-overlay-bg: rgba(255, 255, 255, 0.92);
+  --otter-overlay-bg: rgba(244, 241, 252, 0.58);
 }
 
 @media (prefers-color-scheme: light) {
@@ -1976,7 +1964,7 @@ svg.otter-sb-icon {
     --otter-bg: #ffffff;
     --otter-ink: #7c3aed;
     --otter-track: rgba(124, 58, 237, 0.16);
-    --otter-overlay-bg: rgba(255, 255, 255, 0.92);
+    --otter-overlay-bg: rgba(244, 241, 252, 0.58);
   }
 }
 
@@ -1985,15 +1973,15 @@ svg.otter-sb-icon {
   --otter-bg: #ffffff;
   --otter-ink: #7c3aed;
   --otter-track: rgba(124, 58, 237, 0.16);
-  --otter-overlay-bg: rgba(255, 255, 255, 0.92);
+  --otter-overlay-bg: rgba(244, 241, 252, 0.58);
 }
 
 :root[data-theme="dark"],
 [data-theme="dark"] {
-  --otter-bg: #08070c;
+  --otter-bg: #050408;
   --otter-ink: #a64bd6;
-  --otter-track: rgba(166, 75, 214, 0.2);
-  --otter-overlay-bg: rgba(8, 7, 12, 0.88);
+  --otter-track: rgba(166, 75, 214, 0.22);
+  --otter-overlay-bg: rgba(5, 4, 9, 0.62);
 }
 
 .otter-splash-container {
@@ -2001,6 +1989,20 @@ svg.otter-sb-icon {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
+  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    -webkit-backdrop-filter 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.otter-splash-container[data-leaving="true"] {
+  opacity: 0;
+  transform: scale(1.025);
+  backdrop-filter: blur(0px) saturate(100%);
+  -webkit-backdrop-filter: blur(0px) saturate(100%);
+  pointer-events: none;
 }
 
 /* ==========================================================================
@@ -2014,6 +2016,11 @@ svg.otter-sb-icon {
   align-items: center;
   justify-content: center;
   user-select: none;
+  animation: otter-wrap-emerge 1.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.otter-anim-loop.otter-new-wrap {
+  animation: otter-wrap-emerge-loop 1.85s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 /* Efeito de Aura Luminosa Roxa de Fundo */
@@ -2021,91 +2028,126 @@ svg.otter-sb-icon {
   position: absolute;
   inset: -20%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(147, 51, 234, 0.35) 0%, rgba(123, 31, 162, 0.15) 50%, transparent 75%);
+  background: radial-gradient(circle, rgba(147, 51, 234, 0.38) 0%, rgba(123, 31, 162, 0.16) 50%, transparent 75%);
   filter: blur(24px);
   pointer-events: none;
-  animation: otter-aura-pulse 3.2s ease-in-out infinite;
+  animation: otter-aura-pulse 1.5s ease-out both;
 }
 
 @keyframes otter-aura-pulse {
-  0%, 100% {
-    transform: scale(0.92);
-    opacity: 0.55;
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
   }
   50% {
-    transform: scale(1.1);
-    opacity: 0.95;
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+}
+
+@keyframes otter-wrap-emerge {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+    filter: blur(10px);
+  }
+  32% {
+    opacity: 1;
+    transform: scale(1.02);
+    filter: blur(0px);
+  }
+  48%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes otter-wrap-emerge-loop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+    filter: blur(8px);
+  }
+  26%, 82% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(4px);
   }
 }
 
 /* ==========================================================================
-   NOVA LOGO ANIMADA OFICIAL 3.9s (Encaixe, contorno do focinho, nariz e piscadas)
+   INTRO RÁPIDA OTTERFY (1.35s: peças surgem do nada, se juntam, formam a logo)
    ========================================================================== */
 .otter-anim-top {
-  animation: otter-svg-top 3.9s linear both;
+  animation: otter-svg-top 1.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .otter-anim-loop .otter-anim-top {
-  animation: otter-svg-topl 3.9s linear both infinite;
+  animation: otter-svg-topl 1.85s cubic-bezier(0.16, 1, 0.3, 1) both infinite;
 }
 
 .otter-anim-bot {
-  animation: otter-svg-bot 3.9s linear both;
+  animation: otter-svg-bot 1.35s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .otter-anim-loop .otter-anim-bot {
-  animation: otter-svg-botl 3.9s linear both infinite;
+  animation: otter-svg-botl 1.85s cubic-bezier(0.16, 1, 0.3, 1) both infinite;
 }
 
 .otter-anim-stem {
   stroke-dasharray: 402;
-  animation: otter-svg-stem 3.9s linear both;
+  animation: otter-svg-stem 1.35s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .otter-anim-loop .otter-anim-stem {
-  animation: otter-svg-stem 3.9s linear both infinite;
+  animation: otter-svg-stem 1.85s cubic-bezier(0.4, 0, 0.2, 1) both infinite;
 }
 
 .otter-anim-u {
   stroke-dasharray: 889;
-  animation: otter-svg-u 3.9s linear both;
+  animation: otter-svg-u 1.35s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 .otter-anim-loop .otter-anim-u {
-  animation: otter-svg-u 3.9s linear both infinite;
+  animation: otter-svg-u 1.85s cubic-bezier(0.4, 0, 0.2, 1) both infinite;
 }
 
 .otter-anim-eye {
   transform-box: fill-box;
   transform-origin: center;
-  animation: otter-svg-eye 3.9s linear both;
+  animation: otter-svg-eye 1.35s linear both;
 }
 
 .otter-anim-loop .otter-anim-eye {
-  animation: otter-svg-eye 3.9s linear both infinite;
+  animation: otter-svg-eye 1.85s linear both infinite;
 }
 
 .otter-anim-nose {
   transform-box: fill-box;
   transform-origin: center;
-  animation: otter-svg-nose 3.9s linear both;
+  animation: otter-svg-nose 1.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 
 .otter-anim-loop .otter-anim-nose {
-  animation: otter-svg-nose 3.9s linear both infinite;
+  animation: otter-svg-nose 1.85s cubic-bezier(0.2, 0.9, 0.3, 1) both infinite;
 }
 
 @keyframes otter-svg-top {
   0% {
-    transform: translateY(-190px);
+    transform: translateY(-48px) scale(0.82);
     opacity: 0;
-    animation-timing-function: cubic-bezier(0.16, 0.84, 0.24, 1);
   }
-  10.256% {
-    transform: none;
-    opacity: 1;
-  }
-  100% {
+  42%, 100% {
     transform: none;
     opacity: 1;
   }
@@ -2113,35 +2155,25 @@ svg.otter-sb-icon {
 
 @keyframes otter-svg-topl {
   0% {
-    transform: translateY(-190px);
+    transform: translateY(-48px) scale(0.82);
     opacity: 0;
-    animation-timing-function: cubic-bezier(0.16, 0.84, 0.24, 1);
   }
-  10.256% {
-    transform: none;
-    opacity: 1;
-  }
-  96.154% {
+  34%, 84% {
     transform: none;
     opacity: 1;
   }
   100% {
-    transform: translateY(-30px);
+    transform: translateY(-16px) scale(0.95);
     opacity: 0;
   }
 }
 
 @keyframes otter-svg-bot {
   0% {
-    transform: translateY(190px);
+    transform: translateY(48px) scale(0.82);
     opacity: 0;
-    animation-timing-function: cubic-bezier(0.16, 0.84, 0.24, 1);
   }
-  10.256% {
-    transform: none;
-    opacity: 1;
-  }
-  100% {
+  42%, 100% {
     transform: none;
     opacity: 1;
   }
@@ -2149,121 +2181,85 @@ svg.otter-sb-icon {
 
 @keyframes otter-svg-botl {
   0% {
-    transform: translateY(190px);
+    transform: translateY(48px) scale(0.82);
     opacity: 0;
-    animation-timing-function: cubic-bezier(0.16, 0.84, 0.24, 1);
   }
-  10.256% {
-    transform: none;
-    opacity: 1;
-  }
-  96.154% {
+  34%, 84% {
     transform: none;
     opacity: 1;
   }
   100% {
-    transform: translateY(30px);
+    transform: translateY(16px) scale(0.95);
     opacity: 0;
   }
 }
 
 @keyframes otter-svg-stem {
-  0%, 5.538% {
+  0%, 10% {
     stroke-dashoffset: 402;
-    animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
   }
-  12.0%, 100% {
+  46%, 100% {
     stroke-dashoffset: 0;
   }
 }
 
 @keyframes otter-svg-u {
-  0%, 6.923% {
+  0%, 14% {
     stroke-dashoffset: 889;
-    animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
   }
-  14.308%, 100% {
+  50%, 100% {
     stroke-dashoffset: 0;
   }
 }
 
 @keyframes otter-svg-eye {
-  0%, 6.462% {
+  0%, 16% {
     transform: scaleY(0);
-    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
   }
-  11.538% {
+  40% {
     transform: scaleY(1);
   }
-  35.897% {
+  62% {
     transform: scaleY(1);
-    animation-timing-function: ease-in-out;
   }
-  38.462% {
+  70% {
     transform: scaleY(0.06);
-    animation-timing-function: ease-in-out;
   }
-  41.538% {
-    transform: scaleY(1);
-  }
-  61.538% {
-    transform: scaleY(1);
-    animation-timing-function: ease-in-out;
-  }
-  64.103% {
-    transform: scaleY(0.06);
-    animation-timing-function: ease-in-out;
-  }
-  67.179% {
-    transform: scaleY(1);
-  }
-  87.179% {
-    transform: scaleY(1);
-    animation-timing-function: ease-in-out;
-  }
-  89.744% {
-    transform: scaleY(0.06);
-    animation-timing-function: ease-in-out;
-  }
-  92.821% {
-    transform: scaleY(1);
-  }
-  100% {
+  79%, 100% {
     transform: scaleY(1);
   }
 }
 
 @keyframes otter-svg-nose {
-  0%, 10.154% {
+  0%, 24% {
     transform: scale(0);
-    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
   }
-  14.769%, 100% {
+  48%, 100% {
     transform: scale(1);
   }
 }
 
 /* Barra de carregamento com laser moderno */
 .otter-bar {
-  width: 124px;
+  width: 112px;
   height: 3px;
   border-radius: 9999px;
-  background: var(--otter-track, rgba(123, 31, 162, 0.16));
+  background: var(--otter-track, rgba(124, 58, 237, 0.16));
   overflow: hidden;
   position: relative;
   opacity: 0;
-  animation: otter-fade 0.4s 0.45s forwards;
-  box-shadow: 0 0 10px rgba(123, 31, 162, 0.15);
+  animation: otter-fade 0.25s 0.15s forwards;
+  box-shadow: 0 0 10px rgba(124, 58, 237, 0.18);
 }
 
 .otter-bar i {
   display: block;
   height: 100%;
-  width: 45%;
-  background: linear-gradient(90deg, #7b1fa2, #a855f7, #c084fc);
+  width: 48%;
+  background: linear-gradient(90deg, #7c3aed, #a855f7, #c084fc);
   border-radius: 9999px;
   box-shadow: 0 0 10px rgba(168, 85, 247, 0.7);
-  animation: otter-run 1.3s 0.45s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  animation: otter-run 0.95s 0.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
 @keyframes otter-run {
@@ -2282,6 +2278,7 @@ svg.otter-sb-icon {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .otter-new-wrap,
   .otter-anim-top,
   .otter-anim-bot,
   .otter-anim-stem,
@@ -2291,6 +2288,11 @@ svg.otter-sb-icon {
   .otter-new-aura,
   .otter-bar i {
     animation: none !important;
+  }
+  .otter-new-wrap {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
   }
   .otter-anim-patch {
     display: none;

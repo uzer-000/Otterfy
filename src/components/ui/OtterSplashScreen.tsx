@@ -5,8 +5,10 @@ import { usePathname } from 'next/navigation';
 import OtterLoadingAnimation from './OtterLoadingAnimation';
 
 /**
- * Splash Screen inicial ao abrir ou recarregar o aplicativo Otterfy (desktop e telemóvel).
- * No checkout (/pay) e entrega (/access), é DESATIVADA para carregamento instantâneo ao comprador.
+ * Splash Screen de abertura rápida (1.65s máx.):
+ * Mantém a página desfocada (blur) atrás enquanto as peças surgem e formam a logo Otterfy,
+ * depois dissolve o blur revelando a dashboard/app.
+ * No checkout (/pay) e entrega (/access), é DESATIVADA para abertura instantânea ao cliente.
  */
 export default function OtterSplashScreen() {
   const pathname = usePathname();
@@ -27,9 +29,9 @@ export default function OtterSplashScreen() {
     setMounted(true);
     setIsFadingOut(false);
 
-    // Tempo suficiente para a animação oficial montar, acender a barra roxa e piscar os olhos
-    const fullAnimationMs = 2100;
-    const fadeDurationMs = 320;
+    // Animação rápida de 1.35s + 300ms de transição do blur -> total ~1.65s
+    const fullAnimationMs = 1350;
+    const fadeDurationMs = 300;
 
     const fadeTimer = setTimeout(() => {
       setIsFadingOut(true);
@@ -50,11 +52,10 @@ export default function OtterSplashScreen() {
   return (
     <div
       id="otter-splash-screen"
-      className={`fixed inset-0 z-[9999] flex flex-col items-center justify-center transition-all duration-300 ease-out select-none otter-splash-container ${
-        isFadingOut ? 'opacity-0 scale-[1.02] pointer-events-none' : 'opacity-100 scale-100'
-      }`}
+      data-leaving={isFadingOut ? 'true' : 'false'}
+      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center select-none otter-splash-container"
       style={{
-        backgroundColor: 'var(--otter-bg)',
+        backgroundColor: 'var(--otter-overlay-bg)',
       }}
       aria-hidden={isFadingOut}
     >

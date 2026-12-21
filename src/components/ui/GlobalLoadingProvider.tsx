@@ -76,7 +76,7 @@ export default function GlobalLoadingProvider({ children }: { children: React.Re
       return;
     }
     const elapsed = Date.now() - visibleSinceRef.current;
-    const minAnimationMs = 1500;
+    const minAnimationMs = 1350;
     const remaining = Math.max(0, minAnimationMs - elapsed);
     setTimeout(() => {
       setIsVisible(false);
